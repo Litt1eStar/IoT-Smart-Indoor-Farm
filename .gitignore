@@ -1,0 +1,40 @@
+# --- Secrets & local config ---
+.env
+.env.*
+!.env.example
+mosquitto/config/passwd
+mosquitto/passwd
+**/.claude/settings.local.json
+
+# --- Node / TypeScript ---
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Docker / DB runtime data ---
+data/
+pgdata/
+mosquitto/data/
+mosquitto/log/
+*.dump
+*.sql.gz
+
+# --- Arduino / ESP32 build output ---
+firmware/**/build/
+*.bin
+*.elf
+
+# --- graft local graph cache (regenerable) ---
+graft/
+**/graft/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

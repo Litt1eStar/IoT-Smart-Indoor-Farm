@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ผังการต่อสาย IoT-Final</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a clear bench schematic — calm, exact, nothing decorative.
+   IDEA: the wiring sheet taped above the workbench, on a grid.
+   PICTURE: one full schematic, ESP32 at the centre, real pin order, coloured wires; tap a part to light up only its wires.
+   COLOUR and TYPE: white sheet (dark sheet at night), relay-module blue, wire colours carry meaning (red 5V, orange 3V3, ink GND, brown L, blue N); IBM Plex Sans Thai.
+   LAYOUT: title, chips, schematic full width, then detail panel + pin table, then warnings. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1419);--ink:light-dark(#141a21,#e6ebf0);--mute:light-dark(#5b6773,#97a3ae);--card:light-dark(#ffffff,#1a222b);--line:light-dark(#c9d1d9,#34404c);--grid:light-dark(#eef2f5,#18202a);--soft:light-dark(#f4f6f8,#161d25);--hz:#d62828}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1480px;margin:0 auto}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;margin:0 0 12px}
+p.lead{margin:0;color:var(--mute);max-width:70ch}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 12px}
+.chips button{font:inherit;font-size:14px;min-height:40px;padding:6px 14px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:flex;align-items:center;gap:8px}
+.chips button i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.chips button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.chips button:focus-visible{outline:3px solid #0ea5e9;outline-offset:2px}
+.sheet{border:1px solid var(--line);border-radius:12px;overflow-x:auto;background:var(--card)}
+.sheet svg{display:block;width:100%;min-width:980px;height:auto;font-family:inherit}
+.hint{font-size:13px;color:var(--mute);margin:8px 2px 0}
+svg text{fill:var(--ink)}
+.w{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.card{fill:var(--card);stroke:var(--line);stroke-width:1.5}
+.mod{fill:#1f5fae;stroke:#164a8a;stroke-width:1.5}
+svg .wt{fill:#fff}
+svg .mt{fill:var(--mute)}
+.unused{opacity:.4}
+#sch [data-d]{transition:opacity .2s}
+#sch.f [data-d]:not(.on){opacity:.1}
+#sch [data-d]{cursor:pointer}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px}
+@media(max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--soft);border-radius:12px;padding:20px 22px}
+.panel h3{font-size:20px;margin:0 0 4px}
+.panel dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 16px;margin:14px 0}
+.panel dt{color:var(--mute);white-space:nowrap}.panel dd{margin:0;font-weight:500}
+.panel .note{font-size:15px;margin:10px 0 0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:500;color:var(--mute)}
+td.n{white-space:nowrap;font-weight:700}
+.sw{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+ul.warn{margin:0;padding-left:1.2em;max-width:80ch}ul.warn li{margin:0 0 10px}
+.hz{color:var(--hz);font-weight:700}
+@media(prefers-reduced-motion:reduce){#sch [data-d]{transition:none}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute);font-weight:400}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+  <h1>ผังการต่อสาย ESP32 — ชุดทดสอบเซนเซอร์</h1>
+  <p class="lead">DHT22 ×2, เซนเซอร์น้ำ XKC-Y25, รีเลย์ 4 ช่อง (ปั๊ม 2 + พัดลม 2) และรีเลย์ 1 ช่อง (หลอดไฟ 220V) ตามขาใน <code>test-sensor.ino</code> แตะชื่ออุปกรณ์หรือแตะบนผังเพื่อดูเฉพาะสายของตัวนั้น</p>
+</header>
+
+<section class="band" style="padding-top:0">
+  <div class="chips" id="chips" role="toolbar" aria-label="เลือกอุปกรณ์"></div>
+  <figure class="sheet" style="margin:0">
+    <svg id="sch" viewBox="0 0 1400 760" role="img" aria-label="ผังการต่อสาย: ESP32 ตรงกลาง รีเลย์ 4 ช่องและโหลด 5V ด้านซ้าย เซนเซอร์ รีเลย์ 1 ช่อง และหลอดไฟ 220V ด้านขวา"></svg>
+  </figure>
+  <p class="hint">ป้ายสี (5V / 3V3 / GND) ที่ชื่อเดียวกันคือจุดที่ต่อถึงกัน ลำดับขาที่วาดเป็นบอร์ด DevKit 30 ขา ถ้าใช้บอร์ด 38 ขา ให้ดูชื่อขาที่พิมพ์บนบอร์ดจริง</p>
+</section>
+
+<section class="band grid2" style="padding-top:8px">
+  <div class="panel" id="info" aria-live="polite"></div>
+  <div>
+    <h2>ตารางขา ESP32</h2>
+    <table class="stack">
+      <thead><tr><th>GPIO</th><th>ต่อกับ</th><th>ทิศทาง</th><th>หมายเหตุ</th></tr></thead>
+      <tbody id="pins"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="band" style="padding-top:8px">
+  <h2>ก่อนเสียบไฟ</h2>
+  <ul class="warn">
+    <li><b>XKC-Y25 ส่งสัญญาณ OUT เท่ากับไฟเลี้ยง (5V)</b> แต่ขา ESP32 รับได้สูงสุด 3.3V ต้องมี R1 10kΩ อนุกรม และ R2 20kΩ ลง GND ก่อนเข้า GPIO 23 (5V × 20k / 30k ≈ 3.33V)</li>
+    <li><b>รีเลย์ Active Low เลี้ยง 5V แต่สั่งด้วยลอจิก 3.3V:</b> ถ้าสั่งปิดแล้วรีเลย์ยังติดหรือสั่น ให้ถอดจัมเปอร์ JD-VCC แล้วป้อน 5V ที่ JD-VCC และ 3.3V ที่ VCC</li>
+    <li><b>ปั๊มและพัดลมใช้แหล่งจ่าย 5V แยกจาก USB ของ ESP32</b> เพราะมอเตอร์กินกระแสกระชาก อาจทำให้ ESP32 รีเซ็ต (brown-out) หน้าคอนแทครีเลย์แยกวงจรอยู่แล้ว จึงไม่ต้องต่อ GND แหล่งจ่ายนี้เข้ากับ GND ของ ESP32</li>
+    <li class="hz">ฝั่ง 220V: ต่อเฉพาะสาย L ผ่าน COM → NO ของรีเลย์ ปิดเบรกเกอร์ก่อนต่อทุกครั้ง และอย่าให้สาย 220V อยู่ใกล้ฝั่งแรงดันต่ำ</li>
+    <li><b>ปั๊มห้ามเดินแห้ง:</b> จุ่มปั๊มในน้ำทุกครั้งก่อนทดสอบ</li>
+  </ul>
+</section>
+
+<script>
+{
+const C={v5:'#d62828',v33:'#f08c00',gnd:'var(--ink)',in1:'#0ea5e9',in2:'#7c3aed',in3:'#16a34a',in4:'#b45309',r1:'#db2777',dht1:'#0891b2',dht2:'#4f46e5',xkc:'#ca8a04',L:'#8b5a2b',N:'#3b6fd8'};
+const NET={'5V':['n5v',C.v5],'3V3':['n33',C.v33],'GND':['ngnd',C.gnd]};
+
+const DEV=[
+ {id:'dht1',name:'DHT22 #1',col:C.dht1,rows:[['DATA','GPIO 4'],['VCC','3V3'],['GND','GND']],note:'ต้องมีตัวต้านทาน pull-up 10kΩ จาก DATA ไป 3.3V (โมดูลส่วนใหญ่มีในตัวแล้ว)',test:'D, M — TC-02, TC-04, TC-05'},
+ {id:'dht2',name:'DHT22 #2',col:C.dht2,rows:[['DATA','GPIO 18'],['VCC','3V3'],['GND','GND']],note:'เหมือน DHT22 #1 วางสองตัวติดกัน 5 นาทีก่อนเทียบค่า',test:'D — TC-03, TC-04'},
+ {id:'xkc',name:'XKC-Y25 ระดับน้ำ',col:C.xkc,rows:[['OUT (สายเหลือง)','R1 10kΩ → GPIO 23'],['จุดกลาง R1/R2','R2 20kΩ → GND'],['VCC','5V (VIN)'],['GND','GND']],note:'OUT ออกมา 5V จึงต้องผ่านวงจรแบ่งแรงดันให้เหลือ ≈3.33V ก่อนเข้า ESP32 ค่า HIGH = มีน้ำ (WATER_PRESENT) ถ้ารุ่นที่ใช้มีสายเลือกโหมด ให้ดูเอกสารของรุ่นนั้น',test:'W — TC-06, TC-07'},
+ {id:'relay4',name:'รีเลย์ 4 ช่อง',col:'#1f5fae',rows:[['IN1','GPIO 33 → ปั๊ม #1'],['IN2','GPIO 25 → ปั๊ม #2'],['IN3','GPIO 26 → พัดลม #1'],['IN4','GPIO 27 → พัดลม #2'],['VCC','5V (VIN)'],['GND','GND']],note:'Active Low: LOW = เปิด ถ้ารีเลย์ไม่ยอมดับ ให้ใช้วิธีถอดจัมเปอร์ JD-VCC (ดูหัวข้อ “ก่อนเสียบไฟ”)',test:'1–4, X, A — TC-01, TC-08 ถึง TC-11, TC-15'},
+ {id:'pump1',name:'ปั๊ม #1',col:C.in1,rows:[['สั่งงาน','GPIO 33 → IN1'],['COM ช่อง 1','+5V แหล่งจ่ายแยก'],['NO ช่อง 1','ขั้ว + ปั๊ม'],['ขั้ว − ปั๊ม','GND แหล่งจ่ายแยก']],note:'ปั๊มตัดเองหลัง 10 วินาที (PUMP_MAX_MS) ห้ามเดินแห้ง',test:'1 — TC-08, TC-13, TC-14'},
+ {id:'pump2',name:'ปั๊ม #2',col:C.in2,rows:[['สั่งงาน','GPIO 25 → IN2'],['COM ช่อง 2','+5V แหล่งจ่ายแยก'],['NO ช่อง 2','ขั้ว + ปั๊ม'],['ขั้ว − ปั๊ม','GND แหล่งจ่ายแยก']],note:'ปั๊มตัดเองหลัง 10 วินาที ห้ามเดินแห้ง',test:'2 — TC-09'},
+ {id:'fan1',name:'พัดลม #1',col:C.in3,rows:[['สั่งงาน','GPIO 26 → IN3'],['COM ช่อง 3','+5V แหล่งจ่ายแยก'],['NO ช่อง 3','ขั้ว + พัดลม'],['ขั้ว − พัดลม','GND แหล่งจ่ายแยก']],note:'ถ้าพัดลมหมุนกลับทาง ให้สลับขั้ว + / −',test:'3 — TC-10'},
+ {id:'fan2',name:'พัดลม #2',col:C.in4,rows:[['สั่งงาน','GPIO 27 → IN4'],['COM ช่อง 4','+5V แหล่งจ่ายแยก'],['NO ช่อง 4','ขั้ว + พัดลม'],['ขั้ว − พัดลม','GND แหล่งจ่ายแยก']],note:'ถ้าพัดลมหมุนกลับทาง ให้สลับขั้ว + / −',test:'4 — TC-11'},
+ {id:'lamp',name:'หลอดไฟ 220V',col:C.r1,rows:[['IN รีเลย์ 1 ช่อง','GPIO 21'],['VCC / GND รีเลย์','5V (VIN) / GND'],['COM','สาย L ไฟบ้าน'],['NO','หลอดไฟ'],['หลอดไฟอีกขา','สาย N ไฟบ้าน']],note:'ตั้งจัมเปอร์ที่รีเลย์เป็น L (Low trigger) ถ้าหลอดติด/ดับกลับด้าน ให้แก้ onLevel ของหลอดไฟเป็น HIGH ปิดเบรกเกอร์ก่อนต่อสายทุกครั้ง',test:'5 — TC-12'},
+ {id:'psu',name:'แหล่งจ่าย 5V แยก',col:C.v5,rows:[['+5V','COM ช่อง 1–4 ของรีเลย์ 4 ช่อง'],['GND','ขั้ว − ของปั๊ม/พัดลมทุกตัว']],note:'แยกจาก USB ของ ESP32 กันแรงดันตกตอนมอเตอร์ออกตัว ไม่ต้องต่อ GND ร่วมกับ ESP32',test:'X — TC-15'},
+ {id:'n5v',name:'ราง 5V',col:C.v5,rows:[['ต้นทาง','ขา VIN ของ ESP32 (5V จาก USB)'],['ใช้กับ','VCC รีเลย์ 4 ช่อง, VCC รีเลย์ 1 ช่อง, VCC XKC-Y25']],note:'ไม่ใช่ไฟเลี้ยงมอเตอร์ ปั๊มและพัดลมใช้แหล่งจ่ายแยก',test:''},
+ {id:'n33',name:'ราง 3V3',col:C.v33,rows:[['ต้นทาง','ขา 3V3 ของ ESP32'],['ใช้กับ','VCC ของ DHT22 #1 และ #2']],note:'',test:''},
+ {id:'ngnd',name:'ราง GND',col:'var(--ink)',rows:[['ต้นทาง','ขา GND ของ ESP32 (ใช้ได้ทั้งสองข้าง)'],['ใช้กับ','DHT22 ×2, XKC-Y25, R2, รีเลย์ทั้งสองบอร์ด']],note:'GND ของแหล่งจ่าย 5V แยก ไม่ได้อยู่บนรางนี้',test:''}
+];
+
+const PINS=[['4','DHT22 #1 DATA','Input','pull-up 10kΩ ไป 3.3V (โมดูลส่วนใหญ่มีในตัว)',C.dht1],['18','DHT22 #2 DATA','Input','เหมือนข้างบน',C.dht2],['23','XKC-Y25 OUT (สายเหลือง)','Input','ผ่านวงจรแบ่งแรงดัน 10k/20k',C.xkc],['33','รีเลย์ 4 ช่อง IN1 → ปั๊ม #1','Output','LOW = เปิด',C.in1],['25','รีเลย์ 4 ช่อง IN2 → ปั๊ม #2','Output','LOW = เปิด',C.in2],['26','รีเลย์ 4 ช่อง IN3 → พัดลม #1','Output','LOW = เปิด',C.in3],['27','รีเลย์ 4 ช่อง IN4 → พัดลม #2','Output','LOW = เปิด',C.in4],['21','รีเลย์ 1 ช่อง IN → หลอดไฟ','Output','LOW = เปิด (จัมเปอร์ L)',C.r1]];
+
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const w=(d,col,tags,cls='w')=>`<path class="${cls}" d="${d}" style="stroke:${col}"${tags?` data-d="${tags}"`:""}/>`;
+const dot=(x,y,col,tags)=>`<circle cx="${x}" cy="${y}" r="4" style="fill:${col}" data-d="${tags}"/>`;
+const t=(x,y,s,o='')=>`<text x="${x}" y="${y}" ${o}>${s}</text>`;
+function flag(x,y,dir,net,tags){
+  const [tok,col]=NET[net],tx=net==='GND'?'var(--bg)':'#fff';
+  let d,rx,ry;
+  if(dir==='down'){d=`M${x} ${y}V${y+14}`;rx=x-22;ry=y+14}
+  else{const e=x+dir*20;d=`M${x} ${y}H${e}`;rx=dir>0?e:e-44;ry=y-9}
+  return `<g data-d="${tok} ${tags}">${w(d,col,'',  'w')}<rect x="${rx}" y="${ry}" width="44" height="18" rx="9" style="fill:${col}"/><text x="${rx+22}" y="${ry+13}" text-anchor="middle" font-size="11" font-weight="700" style="fill:${tx}">${net}</text></g>`;
+}
+
+let s=`<defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" style="stroke:var(--grid)"/></pattern></defs><rect width="1400" height="760" fill="url(#g)"/>`;
+
+/* legend */
+s+=`<rect class="card" x="40" y="36" width="520" height="206" rx="10"/>`+t(60,64,'วิธีอ่านผัง','font-size="15" font-weight="700"');
+[['5V',C.v5],['3.3V',C.v33],['GND (กราวด์)',C.gnd],['L ไฟบ้าน 220V',C.L],['N ไฟบ้าน 220V',C.N]].forEach(([n,c],i)=>{const y=96+i*30;s+=`<path class="w" d="M60 ${y}H100" style="stroke:${c}"/>`+t(112,y+4,n,'font-size="13"')});
+s+=`<rect x="296" y="87" width="44" height="18" rx="9" style="fill:${C.v5}"/><text x="318" y="100" text-anchor="middle" font-size="11" font-weight="700" class="wt">5V</text>`+t(352,100,'ป้ายชื่อเดียวกัน = ต่อถึงกัน','font-size="13"');
+s+=`<path class="w" d="M296 126H340" style="stroke:var(--mute)"/><circle cx="318" cy="126" r="4.5" style="fill:var(--mute)"/>`+t(352,130,'จุด = สายต่อกัน','font-size="13"');
+s+=`<path class="w" d="M318 144V168" style="stroke:var(--mute)"/><path class="w" d="M296 156H312a6 6 0 0 1 12 0H340" style="stroke:var(--mute)"/>`+t(352,160,'สะพานโค้ง = ข้ามกัน ไม่ได้ต่อ','font-size="13"');
+s+=`<path class="w" d="M296 186H340" style="stroke:${C.in1}"/>`+t(352,190,'สายสัญญาณ: สีเฉพาะของแต่ละตัว','font-size="13"');
+s+=`<rect x="296" y="206" width="44" height="20" rx="3" fill="none" style="stroke:var(--hz)" stroke-width="2" stroke-dasharray="5 4"/>`+t(352,220,'กรอบประแดง = ไฟ 220V','font-size="13"');
+
+/* ESP32 board */
+const LP=['EN','VP','VN','D34','D35','D32','D33','D25','D26','D27','D14','D12','D13','GND','VIN'];
+const RP=['D23','D22','TX0','RX0','D21','D19','D18','D5','TX2','RX2','D4','D2','D15','GND','3V3'];
+const TAG={D33:'pump1 relay4',D25:'pump2 relay4',D26:'fan1 relay4',D27:'fan2 relay4',D21:'lamp',D23:'xkc',D18:'dht2',D4:'dht1',GND:'ngnd',VIN:'n5v','3V3':'n33'};
+const py=i=>150+38*i;
+s+=t(700,98,'ESP32 DevKit','text-anchor="middle" font-size="16" font-weight="700"');
+s+=`<rect x="600" y="110" width="200" height="600" rx="12" fill="#18222f" stroke="#0b1118" stroke-width="2"/><rect x="668" y="165" width="64" height="230" rx="4" fill="#8d99a6"/><text x="700" y="280" transform="rotate(-90 700 280)" text-anchor="middle" font-size="12" font-weight="700" style="fill:#18222f">ESP-WROOM-32</text><rect x="680" y="708" width="40" height="22" rx="3" fill="#b8c0c8"/>`+t(700,748,'USB 5V จากคอมพิวเตอร์','text-anchor="middle" font-size="12" class="mt"');
+const pin=(lab,x,y,side)=>{const g=TAG[lab];return `<g ${g?`data-d="${g}"`:'class="unused"'}><circle cx="${x}" cy="${y}" r="4.5" fill="#d9a441"/><text x="${side<0?x+10:x-10}" y="${y+4}" ${side<0?'':'text-anchor="end"'} font-size="12" font-weight="${g?700:400}" class="wt">${lab}</text></g>`};
+LP.forEach((l,i)=>s+=pin(l,612,py(i),-1));
+RP.forEach((l,i)=>s+=pin(l,788,py(i),1));
+s+=flag(612,py(13),-1,'GND','esp32')+flag(612,py(14),-1,'5V','esp32')+flag(788,py(13),1,'GND','esp32')+flag(788,py(14),1,'3V3','esp32');
+
+/* 4-channel relay + loads */
+const R4='relay4 pump1 pump2 fan1 fan2';
+const CH=[['pump1','ปั๊ม #1',C.in1,378,'D33'],['pump2','ปั๊ม #2',C.in2,416,'D25'],['fan1','พัดลม #1',C.in3,454,'D26'],['fan2','พัดลม #2',C.in4,492,'D27']];
+const cy=[330,390,450,510];
+s+=t(400,290,'รีเลย์ 4 ช่อง (Active Low)','text-anchor="middle" font-size="14" font-weight="700"')+t(175,300,'ฝั่งโหลด 5V','text-anchor="middle" font-size="14" font-weight="700"');
+s+=w('M290 320V630',C.v5,'psu '+R4)+w('M70 340V630',C.gnd,'psu '+R4);
+s+=`<g data-d="${R4}"><rect class="mod" x="330" y="300" width="140" height="250" rx="8"/>`;
+[['GND',340],['IN1',378],['IN2',416],['IN3',454],['IN4',492],['VCC',530]].forEach(([l,y])=>s+=`<circle cx="470" cy="${y}" r="4" fill="#d9a441"/>`+t(462,y+4,l,'text-anchor="end" font-size="11" class="wt"'));
+s+=`</g>`;
+CH.forEach(([id,name,col,iy],k)=>{
+  const c=cy[k],tg=`${id} relay4`;
+  s+=`<g data-d="${tg}"><rect x="378" y="${c-16}" width="44" height="32" rx="4" fill="#2b7bd6" stroke="#0f3e75"/>${t(400,c+5,'K'+(k+1),'text-anchor="middle" font-size="12" font-weight="700" class="wt"')}${t(337,c-6,'COM','font-size="10" class="wt"')}${t(337,c+14,'NO','font-size="10" class="wt"')}<circle cx="330" cy="${c-10}" r="3.5" fill="#d9a441"/><circle cx="330" cy="${c+10}" r="3.5" fill="#d9a441"/></g>`;
+  s+=w(`M470 ${iy}H612`,col,tg);
+  s+=w(`M330 ${c-10}H290`,C.v5,`${tg} psu`)+dot(290,c-10,C.v5,`${tg} psu`);
+  s+=w(`M330 ${c+10}H296a6 6 0 0 0 -12 0H230`,C.v5,tg);
+  s+=w(`M120 ${c+10}H70`,C.gnd,`${tg} psu`)+dot(70,c+10,C.gnd,`${tg} psu`);
+  s+=`<g data-d="${tg} psu"><rect class="card" x="120" y="${c-5}" width="110" height="30" rx="6" style="stroke:${col};stroke-width:2"/>${t(175,c+15,name,'text-anchor="middle" font-size="13" font-weight="700"')}${t(224,c+2,'+','text-anchor="end" font-size="11" class="mt"')}${t(127,c+2,'−','font-size="11" class="mt"')}</g>`;
+});
+s+=flag(470,340,1,'GND','relay4')+flag(470,530,1,'5V','relay4');
+s+=`<g data-d="psu ${R4}"><rect class="card" x="50" y="630" width="260" height="62" rx="8" style="stroke:${C.v5};stroke-width:2"/>${t(180,662,'แหล่งจ่าย 5V แยก','text-anchor="middle" font-size="14" font-weight="700"')}${t(180,682,'เลี้ยงปั๊มและพัดลมเท่านั้น','text-anchor="middle" font-size="11" class="mt"')}${t(82,650,'−','font-size="14" font-weight="700"')}${t(278,650,'+','text-anchor="end" font-size="14" font-weight="700"')}</g>`;
+
+/* XKC-Y25 with divider */
+s+=w('M788 150H830',C.xkc,'xkc')+w('M880 150H1000',C.xkc,'xkc')+dot(920,150,C.xkc,'xkc')+w('M920 150V168',C.xkc,'xkc')+w('M920 196V202',C.gnd,'xkc');
+s+=`<g data-d="xkc"><rect x="830" y="143" width="50" height="14" rx="2" class="card" style="stroke:var(--ink)"/><rect x="913" y="168" width="14" height="28" rx="2" class="card" style="stroke:var(--ink)"/>${t(855,134,'R1 10kΩ','text-anchor="middle" font-size="11" font-weight="700"')}${t(934,187,'R2 20kΩ','font-size="11" font-weight="700"')}${t(809,140,'≈3.3V','text-anchor="middle" font-size="10" class="mt"')}${t(962,140,'5V','text-anchor="middle" font-size="10" class="mt"')}</g>`;
+s+=flag(920,202,'down','GND','xkc');
+s+=`<g data-d="xkc"><rect class="card" x="1000" y="110" width="150" height="80" rx="8" style="stroke:${C.xkc};stroke-width:2"/>${t(1080,136,'XKC-Y25','text-anchor="middle" font-size="14" font-weight="700"')}${t(1080,154,'ระดับน้ำ','text-anchor="middle" font-size="11" class="mt"')}${t(1007,154,'OUT','font-size="10" class="mt"')}${t(1040,184,'VCC','text-anchor="middle" font-size="10" class="mt"')}${t(1110,184,'GND','text-anchor="middle" font-size="10" class="mt"')}</g>`;
+s+=flag(1040,190,'down','5V','xkc')+flag(1110,190,'down','GND','xkc');
+
+/* 1-channel relay + 220V lamp */
+s+=w('M788 302H900',C.r1,'lamp');
+s+=t(990,254,'รีเลย์ 1 ช่อง','text-anchor="middle" font-size="13" font-weight="700"');
+s+=`<g data-d="lamp"><rect class="mod" x="900" y="262" width="130" height="80" rx="8"/><rect x="948" y="286" width="34" height="32" rx="4" fill="#2b7bd6" stroke="#0f3e75"/>${t(965,307,'K','text-anchor="middle" font-size="12" font-weight="700" class="wt"')}`;
+[['VCC',278],['IN',302],['GND',326]].forEach(([l,y])=>s+=`<circle cx="900" cy="${y}" r="4" fill="#d9a441"/>`+t(908,y+4,l,'font-size="10" class="wt"'));
+s+=`<circle cx="1030" cy="285" r="4" fill="#d9a441"/><circle cx="1030" cy="320" r="4" fill="#d9a441"/>${t(1022,289,'COM','text-anchor="end" font-size="10" class="wt"')}${t(1022,324,'NO','text-anchor="end" font-size="10" class="wt"')}</g>`;
+s+=flag(900,278,-1,'5V','lamp')+flag(900,326,-1,'GND','lamp');
+s+=`<g data-d="lamp"><rect x="1040" y="238" width="352" height="120" rx="8" style="fill:rgba(214,40,40,.06);stroke:var(--hz)" stroke-width="2" stroke-dasharray="7 5"/>${t(1052,256,'ไฟบ้าน 220V AC — ปิดเบรกเกอร์ก่อนต่อสาย','font-size="12" font-weight="700" style="fill:var(--hz)"')}</g>`;
+s+=w('M1300 285H1030',C.L,'lamp')+w('M1030 320H1154',C.L,'lamp')+w('M1186 320H1300',C.N,'lamp');
+s+=`<g data-d="lamp"><circle cx="1170" cy="320" r="16" class="card" style="stroke:var(--ink);stroke-width:2"/><path d="M1159 309l22 22M1181 309l-22 22" style="stroke:var(--ink)" stroke-width="2"/>${t(1170,351,'หลอดไฟ','text-anchor="middle" font-size="12" font-weight="700"')}${t(1292,279,'L','text-anchor="end" font-size="12" font-weight="700"')}${t(1292,314,'N','text-anchor="end" font-size="12" font-weight="700"')}<rect class="card" x="1300" y="268" width="84" height="70" rx="6" style="stroke:${C.L};stroke-width:2"/>${t(1342,298,'ไฟบ้าน','text-anchor="middle" font-size="12" font-weight="700"')}${t(1342,316,'220V','text-anchor="middle" font-size="12" font-weight="700"')}</g>`;
+
+/* DHT22 x2 */
+[['dht2','DHT22 #2',C.dht2,378],['dht1','DHT22 #1',C.dht1,530]].forEach(([id,name,col,y])=>{
+  const top=y-12;
+  s+=w(`M788 ${y}H960`,col,id);
+  s+=`<g data-d="${id}"><rect class="card" x="960" y="${top}" width="140" height="70" rx="8" style="stroke:${col};stroke-width:2"/>${t(968,y+4,'DATA','font-size="10" class="mt"')}${t(1035,top+30,name,'text-anchor="middle" font-size="14" font-weight="700"')}${t(1030,top+47,'อุณหภูมิ/ความชื้น','text-anchor="middle" font-size="11" class="mt"')}${t(1000,top+64,'VCC','text-anchor="middle" font-size="10" class="mt"')}${t(1060,top+64,'GND','text-anchor="middle" font-size="10" class="mt"')}</g>`;
+  s+=flag(1000,top+70,'down','3V3',id)+flag(1060,top+70,'down','GND',id);
+});
+
+const svg=document.getElementById('sch');
+svg.innerHTML=s;
+
+/* chips, info, pin table */
+const chips=document.getElementById('chips');
+chips.innerHTML=`<button type="button" data-k="" aria-pressed="true">ทั้งหมด</button>`+DEV.map(d=>`<button type="button" data-k="${d.id}" aria-pressed="false"><i style="background:${d.col}"></i>${esc(d.name)}</button>`).join('');
+document.getElementById('pins').innerHTML=PINS.map(p=>`<tr><td class="n"><span class="sw" style="background:${p[4]}"></span>GPIO ${p[0]}</td><td>${esc(p[1])}</td><td>${p[2]}</td><td>${esc(p[3])}</td></tr>`).join('');
+const info=document.getElementById('info');
+const overview=`<h3>ภาพรวมไฟเลี้ยง</h3><dl><dt><span class="sw" style="background:${C.v5}"></span>5V (VIN)</dt><dd>รีเลย์ 4 ช่อง, รีเลย์ 1 ช่อง, XKC-Y25</dd><dt><span class="sw" style="background:${C.v33}"></span>3V3</dt><dd>DHT22 ×2</dd><dt><span class="sw" style="background:var(--ink)"></span>GND</dt><dd>ทุกตัวฝั่งแรงดันต่ำ + R2</dd><dt><span class="sw" style="background:${C.v5}"></span>5V แยก</dt><dd>ปั๊ม 2 + พัดลม 2 ผ่านหน้าคอนแทครีเลย์</dd><dt><span class="sw" style="background:${C.L}"></span>220V</dt><dd>หลอดไฟ ผ่านรีเลย์ 1 ช่อง</dd></dl><p class="note">เลือกอุปกรณ์ด้านบนหรือแตะบนผัง เพื่อดูว่าต่อขาไหนบ้างและใช้ทดสอบด้วยคำสั่งอะไร</p>`;
+function select(k){
+  for(const b of chips.children)b.setAttribute('aria-pressed',String(b.dataset.k===k));
+  svg.classList.toggle('f',!!k);
+  for(const el of svg.querySelectorAll('[data-d]'))el.classList.toggle('on',!!k&&el.dataset.d.split(' ').includes(k));
+  const d=DEV.find(x=>x.id===k);
+  info.innerHTML=d?`<h3><span class="sw" style="background:${d.col}"></span>${esc(d.name)}</h3><dl>${d.rows.map(r=>`<dt>${esc(r[0])}</dt><dd>${esc(r[1])}</dd>`).join('')}</dl>${d.note?`<p class="note">${esc(d.note)}</p>`:''}${d.test?`<p class="note"><b>คำสั่งทดสอบ:</b> ${esc(d.test)}</p>`:''}`:overview;
+  try{k?localStorage.setItem('wiring-sel',k):localStorage.removeItem('wiring-sel')}catch(e){}
+}
+chips.addEventListener('click',e=>{const b=e.target.closest('button');if(b)select(b.dataset.k)});
+svg.addEventListener('click',e=>{const el=e.target.closest('[data-d]');if(!el){select('');return}const k=el.dataset.d.split(' ').find(x=>DEV.some(d=>d.id===x));if(k)select(k)});
+let start='';try{start=localStorage.getItem('wiring-sel')||''}catch(e){}
+select(DEV.some(d=>d.id===start)?start:'');
+}
+</script>
+</body>
+</html>

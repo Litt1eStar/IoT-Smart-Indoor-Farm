@@ -1,0 +1,8 @@
+# Code runs on Linux (DigitalOcean Droplet, Raspberry Pi 5, Docker containers).
+# Force LF so shell scripts / entrypoints don't break with CRLF.
+* text=auto eol=lf
+*.sh text eol=lf
+
+*.png binary
+*.jpg binary
+*.bin binary
