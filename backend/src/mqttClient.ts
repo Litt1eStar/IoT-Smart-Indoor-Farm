@@ -2,7 +2,7 @@ import mqtt, { type MqttClient } from 'mqtt';
 import {
   calculateDewPointC,
   calculateVpdKpa,
-  estimateWaterRemainingPercent,
+  evaluateBinaryWaterStatus,
   evaluateMoldRisk,
   mergeDualDht,
   shouldPersistTelemetry,
@@ -198,11 +198,7 @@ async function handleTelemetry(raw: string): Promise<void> {
     if (alert) broadcastWs('alert', alert);
   }
 
-  const waterEst = estimateWaterRemainingPercent(
-    sys.tankCapacityMl,
-    sys.waterUsedMl,
-    Boolean(msg.water_present)
-  );
+  const waterEst = evaluateBinaryWaterStatus(Boolean(msg.water_present));
   if (waterEst.status === 'empty') {
     const alert = await createAlertWithDedup({
       batchId,
@@ -211,17 +207,6 @@ async function handleTelemetry(raw: string): Promise<void> {
       title: 'น้ำในถังหมด',
       message: 'เซนเซอร์ XKC-Y25-V ตรวจพบว่าน้ำหมดถัง ระบบตัดการทำงานปั๊มน้ำแล้ว กรุณาเติมน้ำ',
       cooldownMinutes: 60,
-      sendLine: true,
-    });
-    if (alert) broadcastWs('alert', alert);
-  } else if (waterEst.status === 'nearly_empty') {
-    const alert = await createAlertWithDedup({
-      batchId,
-      alertType: 'water_nearly_empty',
-      severity: 'warning',
-      title: 'น้ำในถังใกล้หมด',
-      message: `ปริมาณน้ำคงเหลือโดยประมาณ ${waterEst.remainingPercent}% กรุณาเตรียมเติมน้ำ`,
-      cooldownMinutes: 180,
       sendLine: true,
     });
     if (alert) broadcastWs('alert', alert);

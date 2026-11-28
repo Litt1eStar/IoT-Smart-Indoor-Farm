@@ -4,6 +4,7 @@
 !.env.example
 mosquitto/config/passwd
 mosquitto/passwd
+firmware/**/secrets.h
 **/.claude/settings.local.json
 
 # --- Node / TypeScript ---

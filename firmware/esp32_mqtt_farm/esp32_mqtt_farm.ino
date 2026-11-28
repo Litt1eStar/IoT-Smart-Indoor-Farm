@@ -12,15 +12,38 @@
 #include <math.h>
 
 // ===================== 1) Wi-Fi & MQTT Configuration =====================
-const char* WIFI_SSID     = "U205";
-const char* WIFI_PASSWORD = "92807900";
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+
+#ifndef SECRET_WIFI_SSID
+#define SECRET_WIFI_SSID "YOUR_2.4GHZ_WIFI_SSID"
+#endif
+#ifndef SECRET_WIFI_PASSWORD
+#define SECRET_WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+#endif
+#ifndef SECRET_MQTT_HOST
+#define SECRET_MQTT_HOST "192.168.1.100"
+#endif
+#ifndef SECRET_MQTT_PORT
+#define SECRET_MQTT_PORT 1883
+#endif
+#ifndef SECRET_MQTT_USER
+#define SECRET_MQTT_USER "farm_device"
+#endif
+#ifndef SECRET_MQTT_PASSWORD
+#define SECRET_MQTT_PASSWORD "CHANGE_ME_STRONG_MQTT_PASSWORD"
+#endif
+
+const char* WIFI_SSID     = SECRET_WIFI_SSID;
+const char* WIFI_PASSWORD = SECRET_WIFI_PASSWORD;
 
 // Weekend: DigitalOcean Droplet (139.59.100.44)
 // Monday : Switch to Raspberry Pi 5 LAN / Tailscale IP in lab
-const char* MQTT_HOST     = "139.59.100.44";
-const uint16_t MQTT_PORT  = 1883;
-const char* MQTT_USER     = "farm_device";
-const char* MQTT_PASSWORD = "130548";
+const char* MQTT_HOST     = SECRET_MQTT_HOST;
+const uint16_t MQTT_PORT  = SECRET_MQTT_PORT;
+const char* MQTT_USER     = SECRET_MQTT_USER;
+const char* MQTT_PASSWORD = SECRET_MQTT_PASSWORD;
 const char* SHELF_ID      = "shelf-1";
 
 // MQTT Topics
@@ -66,8 +89,8 @@ Relay relays[] = {
   {"pump1", "ปั๊ม #1 (ซ้าย)",  33, LOW, true,  false, 0, 0},
   {"pump2", "ปั๊ม #2 (ขวา)",   25, LOW, true,  false, 0, 0},
   {"fan1",  "พัดลม #1 (เข้า)", 26, LOW, false, false, 0, 0},
-  {"fan2",  "พัดลม #2 (ออก)",  27, LOW, false, false, 0, 0},
-  {"light", "หลอดไฟปลูกพืช",    21, LOW, false, false, 0, 0}
+  {"fan2",  "พัดลม #2 (ออก)",  27, LOW,  false, false, 0, 0},
+  {"light", "หลอดไฟปลูกพืช",    21, HIGH, false, false, 0, 0}
 };
 const int RELAY_COUNT = sizeof(relays) / sizeof(relays[0]);
 

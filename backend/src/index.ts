@@ -12,6 +12,7 @@ import {
   setManualOverride,
 } from './db.js';
 import { publishStageConfig, startMqttBridge } from './mqttClient.js';
+import { registerSafeJsonParser } from './jsonParser.js';
 import { registerApiRoutes } from './routes/api.js';
 import { broadcastWs, registerWsRoute } from './routes/ws.js';
 
@@ -19,6 +20,7 @@ const app = Fastify({ logger: true });
 
 await app.register(cors, { origin: true });
 await app.register(websocket);
+registerSafeJsonParser(app);
 await registerWsRoute(app);
 await registerApiRoutes(app);
 

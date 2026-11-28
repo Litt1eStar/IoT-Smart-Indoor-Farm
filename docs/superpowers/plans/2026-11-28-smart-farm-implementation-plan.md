@@ -18,12 +18,12 @@
   - [ ] **[Physical]** Soak 140g dry sunflower seeds for 6–8 hours, rinse floating seeds, sow into 50 cm tray, mist medium, and cover with weighted blackout tray (1–2 kg).
   - [x] **[Software]** Complete Task 1 (Docker Compose + Mosquitto + TimescaleDB schema & seed data).
   - [x] **[Software]** Complete Task 2 (`esp32_mqtt_farm.ino` firmware + simulator script).
-  - [ ] **[Deploy]** Run Docker stack on **DigitalOcean Droplet** (`ports 80, 1883`), flash ESP32 with `MQTT_HOST = <DROPLET_IP>`, verify live telemetry logging every 1 minute.
+  - [x] **[Deploy]** Run Docker stack on **DigitalOcean Droplet** (`ports 80, 1883`), flash ESP32 with `MQTT_HOST = <DROPLET_IP>`, verify live telemetry logging every 1 minute.
 - [ ] **Day 2 — Sun 29 Nov: Backend Engine & React Dashboard (Tasks 3–4)**
   - [ ] **[Physical]** Blackout Day 1 — keep covered, no bottom-watering, verify DHT22 #1 & #2 readings.
   - [x] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
   - [x] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
-  - [ ] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
+  - [x] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
 - [ ] **Day 3 — Mon 30 Nov: Lab Migration to Raspberry Pi 5 (Task 5)**
   - [ ] **[Physical]** Blackout Day 2 — seedlings pushing against top tray.
   - [ ] **[Lab Ops]** Install Tailscale on Raspberry Pi 5 (`sudo tailscale up --ssh`) and record permanent Tailscale IP (`100.x.y.z`).
@@ -56,7 +56,7 @@
   - `PUMP2_PIN = 25` (4-ch Relay IN2, Right Tray Zone, Active `LOW`)
   - `FAN1_PIN = 26` (4-ch Relay IN3, Intake Fan, Active `LOW`)
   - `FAN2_PIN = 27` (4-ch Relay IN4, Exhaust Fan, Active `LOW`)
-  - `LIGHT_PIN = 21` (1-ch Mechanical Relay, Grow Lights, Active `LOW`)
+  - `LIGHT_PIN = 21` (1-ch Mechanical Relay, Grow Lights, Active `HIGH` per physical relay wiring)
 - **Pump Safety:** Hard maximum runtime per command `PUMP_MAX_MS = 30000` (default pulse `10000` ms). Pumps must refuse to start or stop immediately if `digitalRead(WATER_PIN) != HIGH`.
 - **MQTT Topics:**
   - `farm/shelf-1/telemetry` (ESP32 → Broker, every 2s live via WebSocket, persisted to TimescaleDB every 60s, JSON)

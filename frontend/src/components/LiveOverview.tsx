@@ -43,7 +43,8 @@ function getRangeBadge(
 export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: Props) {
   const [seedWeightG, setSeedWeightG] = useState('140');
   const [startingBatch, setStartingBatch] = useState(false);
-  const [refilling, setRefilling] = useState(false);
+  const [ackingId, setAckingId] = useState<number | 'all' | null>(null);
+  const [alertErr, setAlertErr] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const tel = overview.telemetry;
@@ -86,13 +87,29 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
     }
   }
 
-  async function handleRefill() {
-    setRefilling(true);
+  async function handleMarkRead(id: number) {
+    setAlertErr(null);
+    setAckingId(id);
     try {
-      await api.refillWaterTank();
+      await api.markAlertRead(id);
       await onRefresh();
+    } catch (err: any) {
+      setAlertErr(err.message || 'ไม่สามารถบันทึกการรับทราบได้');
     } finally {
-      setRefilling(false);
+      setAckingId(null);
+    }
+  }
+
+  async function handleMarkAllRead() {
+    setAlertErr(null);
+    setAckingId('all');
+    try {
+      await api.markAllAlertsRead();
+      await onRefresh();
+    } catch (err: any) {
+      setAlertErr(err.message || 'ไม่สามารถบันทึกการอ่านทั้งหมดได้');
+    } finally {
+      setAckingId(null);
     }
   }
 
@@ -126,7 +143,7 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
               </h2>
               <p className="text-sm text-muted">
                 เก็บเกี่ยวที่คาดไว้: <span className="font-medium text-ink">{expectedHarvestDate}</span>
-                {stage?.stageType === 'human' && ' — รอการยืนยันจากผู้ใช้'}
+                {stage?.stageType === 'human' && ': รอการยืนยันจากผู้ใช้'}
               </p>
             </div>
 
@@ -143,7 +160,7 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
             <div className="space-y-1">
               <h2 className="text-lg font-semibold text-ink">ยังไม่มีรอบการปลูกที่กำลังทำงาน</h2>
               <p className="text-sm text-muted">
-                กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120–150 กรัมต่อถาด 50 ซม.) เพื่อเริ่มรอบใหม่
+                กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120-150 กรัมต่อถาด 50 ซม.) เพื่อเริ่มรอบใหม่
               </p>
               {errMsg && <p className="text-sm font-medium text-danger">{errMsg}</p>}
             </div>
@@ -241,43 +258,26 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
             </span>
             <span
               className={`rounded px-2 py-0.5 text-xs font-medium ${
-                overview.water.status === 'empty'
-                  ? 'bg-danger-soft text-danger'
-                  : overview.water.status === 'nearly_empty'
-                  ? 'bg-warn-soft text-warn'
-                  : 'bg-ok-soft text-ok'
+                overview.water.waterPresent
+                  ? 'bg-ok-soft text-ok'
+                  : 'bg-danger-soft text-danger'
               }`}
             >
-              {overview.water.status === 'empty'
-                ? 'น้ำหมด (ตัดปั๊ม)'
-                : overview.water.status === 'nearly_empty'
-                ? 'น้ำใกล้หมด'
-                : 'มีน้ำพร้อมใช้'}
+              {overview.water.waterPresent ? 'มีน้ำพร้อมใช้' : 'น้ำหมด (ตัดปั๊ม)'}
             </span>
           </div>
-          <p className="mt-2 text-3xl font-semibold text-ink tabular-nums">
-            {overview.water.remainingPercent}%
-          </p>
-          <div className="mt-2 h-2 w-full overflow-hidden rounded bg-surface-muted">
-            <div
-              className={`h-full ${
-                overview.water.status === 'empty'
-                  ? 'bg-danger'
-                  : overview.water.status === 'nearly_empty'
-                  ? 'bg-warn'
-                  : 'bg-accent'
-              }`}
-              style={{ width: `${overview.water.remainingPercent}%` }}
-            />
-          </div>
-          <button
-            type="button"
-            disabled={refilling}
-            onClick={handleRefill}
-            className="mt-3 h-8 w-full rounded border border-rule bg-paper px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+          <p
+            className={`mt-2 text-3xl font-semibold ${
+              overview.water.waterPresent ? 'text-ink' : 'text-danger'
+            }`}
           >
-            {refilling ? 'กำลังบันทึก...' : 'เติมน้ำเต็มถัง (รีเซ็ตตัวนับ)'}
-          </button>
+            {overview.water.waterPresent ? 'มีน้ำ' : 'น้ำหมด'}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            {overview.water.waterPresent
+              ? 'เซนเซอร์ XKC-Y25-V: ตรวจพบน้ำปกติ'
+              : 'เซนเซอร์ XKC-Y25-V: ไม่พบน้ำ ตัดปั๊มอัตโนมัติ'}
+          </p>
         </div>
       </section>
 
@@ -291,14 +291,19 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
           {overview.unreadAlerts.length > 0 && (
             <button
               type="button"
-              onClick={() => api.markAllAlertsRead().then(onRefresh)}
-              className="inline-flex h-8 items-center gap-1.5 rounded border border-rule px-3 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-ink"
+              disabled={ackingId !== null}
+              onClick={handleMarkAllRead}
+              className="inline-flex h-8 items-center gap-1.5 rounded border border-rule px-3 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-50"
             >
               <BellOff className="h-3.5 w-3.5" />
-              อ่านทั้งหมดแล้ว
+              {ackingId === 'all' ? 'กำลังบันทึก...' : 'อ่านทั้งหมดแล้ว'}
             </button>
           )}
         </div>
+
+        {alertErr && (
+          <p className="mb-3 rounded bg-danger-soft px-3 py-2 text-sm text-danger">{alertErr}</p>
+        )}
 
         {overview.unreadAlerts.length === 0 ? (
           <div className="flex items-center gap-2 rounded-md bg-surface-muted px-4 py-3 text-sm text-muted">
@@ -329,10 +334,11 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
                 </div>
                 <button
                   type="button"
-                  onClick={() => api.markAlertRead(a.id).then(onRefresh)}
-                  className="h-8 shrink-0 rounded border border-rule px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  disabled={ackingId !== null}
+                  onClick={() => handleMarkRead(a.id)}
+                  className="h-8 shrink-0 rounded border border-rule px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
                 >
-                  รับทราบ
+                  {ackingId === a.id ? 'กำลังบันทึก...' : 'รับทราบ'}
                 </button>
               </li>
             ))}

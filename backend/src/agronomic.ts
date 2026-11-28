@@ -94,6 +94,22 @@ export function estimateWaterRemainingPercent(
 }
 
 /**
+ * Binary water tank status driven strictly by the physical XKC-Y25-V sensor (no percentage estimation).
+ */
+export function evaluateBinaryWaterStatus(waterPresentSensor: boolean): {
+  waterPresent: boolean;
+  remainingPercent: number;
+  status: 'ok' | 'empty';
+} {
+  const waterPresent = Boolean(waterPresentSensor);
+  return {
+    waterPresent,
+    remainingPercent: waterPresent ? 100 : 0,
+    status: waterPresent ? 'ok' : 'empty',
+  };
+}
+
+/**
  * Throttles TimescaleDB telemetry inserts to once per intervalMs unless forced by an alert/state change.
  */
 export function shouldPersistTelemetry(

@@ -78,8 +78,20 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
             <span className="tabular-nums">โหมดสั่งเอง (กลับอัตโนมัติใน {countdownText})</span>
             <button
               type="button"
-              onClick={() => api.returnToAutoMode().then(onRefresh)}
-              className="ml-1 inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 text-ink hover:bg-surface-muted"
+              disabled={busy}
+              onClick={async () => {
+                setErrorMsg(null);
+                setBusy(true);
+                try {
+                  await api.returnToAutoMode();
+                  await onRefresh();
+                } catch (err: any) {
+                  setErrorMsg(err.message || 'ไม่สามารถกลับโหมดอัตโนมัติได้');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              className="ml-1 inline-flex items-center gap-1 rounded bg-surface px-2 py-0.5 text-ink hover:bg-surface-muted disabled:opacity-50"
             >
               <RotateCcw className="h-3 w-3" />
               กลับอัตโนมัติ

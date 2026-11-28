@@ -105,6 +105,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     await pool.query(`UPDATE alerts SET is_read = TRUE, read_at = NOW() WHERE id = $1`, [
       Number(req.params.id),
     ]);
+    broadcastWs('alerts_updated', { action: 'read', id: Number(req.params.id) });
     return { ok: true };
   });
 
@@ -113,6 +114,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
       `UPDATE alerts SET is_read = TRUE, read_at = NOW() WHERE shelf_id = $1 AND is_read = FALSE`,
       [config.shelfId]
     );
+    broadcastWs('alerts_updated', { action: 'read_all' });
     return { ok: true };
   });
 

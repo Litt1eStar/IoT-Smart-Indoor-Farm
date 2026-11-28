@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { estimateWaterRemainingPercent } from './agronomic.js';
+import { evaluateBinaryWaterStatus } from './agronomic.js';
 import { config } from './config.js';
 import { sendLineAlert } from './lineNotifier.js';
 import type {
@@ -125,9 +125,9 @@ export async function getSystemState(): Promise<SystemStateSnapshot & {
 }
 
 export async function getOverviewData() {
-  const [sys, active, latestTelRes, alertsRes, lightHoursRes, lastWaterRes] = await Promise.all([
-    getSystemState(),
-    getActiveBatchAndStage(),
+  const [sys, active] = await Promise.all([getSystemState(), getActiveBatchAndStage()]);
+
+  const [latestTelRes, alertsRes, lightHoursRes, lastWaterRes] = await Promise.all([
     pool.query(
       `SELECT * FROM sensor_telemetry WHERE shelf_id = $1 ORDER BY recorded_at DESC LIMIT 1`,
       [config.shelfId]
@@ -143,13 +143,15 @@ export async function getOverviewData() {
        WHERE shelf_id = $1 AND actuator = 'light' AND recorded_at >= date_trunc('day', NOW() AT TIME ZONE 'Asia/Bangkok') AT TIME ZONE 'Asia/Bangkok'`,
       [config.shelfId]
     ),
-    pool.query(
-      `SELECT recorded_at, actuator, duration_ms
-       FROM actuator_events
-       WHERE shelf_id = $1 AND actuator IN ('pump1', 'pump2') AND state = TRUE
-       ORDER BY recorded_at DESC LIMIT 1`,
-      [config.shelfId]
-    ),
+    active.batch
+      ? pool.query(
+          `SELECT recorded_at, actuator, duration_ms
+           FROM actuator_events
+           WHERE shelf_id = $1 AND batch_id = $2 AND actuator IN ('pump1', 'pump2') AND state = TRUE
+           ORDER BY recorded_at DESC LIMIT 1`,
+          [config.shelfId, Number(active.batch.id)]
+        )
+      : Promise.resolve({ rows: [] as any[] }),
   ]);
 
   const dbLatest = latestTelRes.rows[0] || null;
@@ -158,7 +160,7 @@ export async function getOverviewData() {
     (!dbLatest || new Date(liveTelemetry.recordedAt).getTime() >= new Date(dbLatest.recorded_at).getTime());
 
   const waterPresent = useLive ? liveTelemetry!.waterPresent : sys.waterPresent;
-  const water = estimateWaterRemainingPercent(sys.tankCapacityMl, sys.waterUsedMl, waterPresent);
+  const water = evaluateBinaryWaterStatus(waterPresent);
 
   const telemetry = useLive
     ? {

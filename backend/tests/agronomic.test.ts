@@ -3,6 +3,7 @@ import {
   calculateDewPointC,
   calculateVpdKpa,
   estimateWaterRemainingPercent,
+  evaluateBinaryWaterStatus,
   evaluateMoldRisk,
   mergeDualDht,
   shouldPersistTelemetry,
@@ -79,5 +80,18 @@ describe('Agronomic Calculations', () => {
 
     streak = updateHighHumidityStreakMinutes(false, streak, prevMs, startMs + 62000);
     expect(streak).toBe(0);
+  });
+
+  it('evaluates binary water tank status without percentage estimation', () => {
+    expect(evaluateBinaryWaterStatus(true)).toEqual({
+      waterPresent: true,
+      remainingPercent: 100,
+      status: 'ok',
+    });
+    expect(evaluateBinaryWaterStatus(false)).toEqual({
+      waterPresent: false,
+      remainingPercent: 0,
+      status: 'empty',
+    });
   });
 });
