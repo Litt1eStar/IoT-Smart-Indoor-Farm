@@ -1,0 +1,16 @@
+{
+  "name": "smart-indoor-farm",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sim": "tsx scripts/simulate-esp32.ts"
+  },
+  "dependencies": {
+    "mqtt": "^5.10.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

@@ -17,7 +17,7 @@
 - [ ] **Day 1 — Sat 28 Nov (Today): Physical Seed Soak + Infra & ESP32 Firmware (Tasks 1–2)**
   - [ ] **[Physical]** Soak 140g dry sunflower seeds for 6–8 hours, rinse floating seeds, sow into 50 cm tray, mist medium, and cover with weighted blackout tray (1–2 kg).
   - [x] **[Software]** Complete Task 1 (Docker Compose + Mosquitto + TimescaleDB schema & seed data).
-  - [ ] **[Software]** Complete Task 2 (`esp32_mqtt_farm.ino` firmware + simulator script).
+  - [x] **[Software]** Complete Task 2 (`esp32_mqtt_farm.ino` firmware + simulator script).
   - [ ] **[Deploy]** Run Docker stack on **DigitalOcean Droplet** (`ports 80, 1883`), flash ESP32 with `MQTT_HOST = <DROPLET_IP>`, verify live telemetry logging every 1 minute.
 - [ ] **Day 2 — Sun 29 Nov: Backend Engine & React Dashboard (Tasks 3–4)**
   - [ ] **[Physical]** Blackout Day 1 — keep covered, no bottom-watering, verify DHT22 #1 & #2 readings.
@@ -207,7 +207,7 @@ IoT-Final/
     ```
   - `farm/shelf-1/status` (Retained LWT): `"online"` / `"offline"`
 
-- [ ] **Step 1: Implement `firmware/esp32_mqtt_farm/esp32_mqtt_farm.ino`**
+- [x] **Step 1: Implement `firmware/esp32_mqtt_farm/esp32_mqtt_farm.ino`**
   Build from the hardware-verified `test-sensor/test-sensor.ino` pinout and `pumpSafety()` logic, migrating from `DHT.h` to `DHTesp` (reading sensors sequentially ≥2.5s apart per Spec §9 to avoid `Interrupt wdt timeout` resets), since no prior `esp32_mqtt_farm.ino` exists in the repo (`DHT1=4`, `DHT2=18`, `WATER=23`, `PUMP1=33`, `PUMP2=25`, `FAN1=26`, `FAN2=27`, `LIGHT=21`, all relays Active Low). Add:
   - Non-blocking Wi-Fi + MQTT reconnect (`PubSubClient`) with LWT on `farm/shelf-1/status`.
   - NTP time sync (`configTime(7 * 3600, 0, "pool.ntp.org")`).
@@ -216,14 +216,14 @@ IoT-Final/
   - Local fallback automation loop (hysteresis fan control + photoperiod schedule) when MQTT has been disconnected for >3 minutes.
   - Serial Monitor commands (`S`, `1`-`5`, `0`) preserved so local USB debugging still works alongside MQTT.
 
-- [ ] **Step 2: Implement `scripts/simulate-esp32.ts` for testing edge cases & demo triggers**
+- [x] **Step 2: Implement `scripts/simulate-esp32.ts` for testing edge cases & demo triggers**
   Write a Node/TypeScript CLI script that connects to Mosquitto and simulates normal 1-min telemetry plus interactive keypress triggers (`m` = high mold risk 29.5°C / 84% RH, `w` = water tank empty, `d` = DHT22 #2 `NaN` failure, `n` = normal conditions).
 
-- [ ] **Step 3: Verify simulator against local Mosquitto**
+- [x] **Step 3: Verify simulator against local Mosquitto**
   Run: `npx tsx scripts/simulate-esp32.ts --once`
   Expected: Connects to `mqtt://localhost:1883`, publishes `"online"` to `farm/shelf-1/status` and valid JSON to `farm/shelf-1/telemetry` and `farm/shelf-1/state`.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
   ```bash
   git add firmware/ scripts/simulate-esp32.ts
   git commit -m "feat(edge): add ESP32 MQTT firmware with LittleFS fallback and simulator script"
