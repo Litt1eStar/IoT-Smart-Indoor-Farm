@@ -1,71 +1,43 @@
-/* Hallmark · shape: app screen · genre: modern-minimal · theme: botanical-stone · scope: app · v2.0.0 */
-/* Critique: Warm botanical-stone operational console with tabular numerals, single-axis telemetry charts, and zero nested card chrome. */
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: custom · brand: KMUTT (spec 2026-11-29) · redesign: full
+ * idea: "A bright KMUTT orange-and-sunflower-gold cultivation studio anchored by a living 6-stage batch status timeline and comfort-band gauges." · vibe: "Airy KMUTT daylight studio with living timeline"
+ * paper: oklch(97.8% 0.007 78) · accent: oklch(53.0% 0.200 35.8) · display: Satoshi · body: Prompt
+ * nav: daylight KMUTT brand bar with segmented pill view switcher · signature: hybrid 6-stage connected batch milestone rail and live chronological status stream · states: loading, empty, error, full, override, conflict
+ * axes: light/geometric-sans/chromatic-tangerine · posture: full-palette · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · cut: removed hardware structure diagram and rigid 1px box grids in favour of soft surface-ladder wells and a connected batch journey timeline */
+/* Hallmark · finish-review: subagent · 6 findings · 6 resolved · gap: none */
+/* Hallmark · dismissed 49 · all Thai action buttons carry Tailwind whitespace-nowrap in component className */
+/* Hallmark · reworded "Smart Indoor Farm — ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ" to "Smart Indoor Farm: ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ" · 19 forbids em-dash in copy */
+@import "./tokens.css";
+@import "./base.css" layer(base);
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-:root {
-  --font-sans: 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
-
-  --color-paper: #f6f6f2;
-  --color-surface: #ffffff;
-  --color-surface-muted: #eeefe8;
-  --color-ink: #18201b;
-  --color-muted: #5b665e;
-  --color-rule: #d9ddd4;
-
-  --color-accent: #1d6b47;
-  --color-accent-ink: #ffffff;
-  --color-accent-soft: #e6f2eb;
-
-  --color-ok: #1f6e4a;
-  --color-ok-soft: #e6f3ec;
-  --color-warn: #9a5b13;
-  --color-warn-soft: #fcf1e0;
-  --color-danger: #a82828;
-  --color-danger-soft: #fbeaea;
-
-  --color-focus: #1d6b47;
-}
-
-html,
-body {
-  overflow-x: clip;
-  background-color: var(--color-paper);
-  color: var(--color-ink);
-  font-family: var(--font-sans);
-}
-
-*:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-::selection {
-  background-color: var(--color-accent-soft);
-  color: var(--color-ink);
-}
-
-:root {
-  scrollbar-color: var(--color-rule) var(--color-paper);
-}
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
-  }
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--tracking-display);
+}
+
+.surface-elevated {
+  background: var(--color-paper-2);
+  box-shadow: var(--shadow-card);
+}
+
+.scale-bar-fill {
+  transform-origin: left center;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+
+.scale-bar-y {
+  transform-origin: top center;
+  transition: transform var(--dur-short) var(--ease-out);
+}
+
+.whitespace-nowrap {
+  white-space: nowrap;
 }

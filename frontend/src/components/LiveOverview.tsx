@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api';
 import type { OverviewResponse, PlantProfile } from '../types';
+import { BatchTimelineRail } from './BatchTimelineRail';
 
 interface Props {
   overview: OverviewResponse;
@@ -33,18 +34,22 @@ function getRangeBadge(
   max: number | undefined
 ): { label: string; cls: string } {
   if (value === null || min === undefined || max === undefined) {
-    return { label: 'รอข้อมูล', cls: 'bg-surface-muted text-muted' };
+    return { label: 'รอข้อมูล', cls: 'bg-paper-3 text-muted' };
   }
   if (value < min) return { label: 'ต่ำไป', cls: 'bg-warn-soft text-warn' };
   if (value > max) return { label: 'สูงไป', cls: 'bg-danger-soft text-danger' };
   return { label: 'อยู่ในช่วง', cls: 'bg-ok-soft text-ok' };
 }
 
+function clampPct(val: number, min: number, max: number): number {
+  if (max <= min) return 0;
+  return Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+}
+
 export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: Props) {
   const [seedWeightG, setSeedWeightG] = useState('140');
   const [startingBatch, setStartingBatch] = useState(false);
-  const [ackingId, setAckingId] = useState<number | 'all' | null>(null);
-  const [alertErr, setAlertErr] = useState<string | null>(null);
+  const [refilling, setRefilling] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
   const tel = overview.telemetry;
@@ -52,21 +57,6 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
 
   const tempBadge = getRangeBadge(tel?.tAvg ?? null, stage?.tempMinC, stage?.tempMaxC);
   const rhBadge = getRangeBadge(tel?.hAvg ?? null, stage?.rhMinPct, stage?.rhMaxPct);
-
-  const daysSinceStart = overview.activeBatch
-    ? Math.max(
-        1,
-        Math.floor(
-          (Date.now() - new Date(overview.activeBatch.startedAt).getTime()) / (24 * 3600 * 1000)
-        ) + 1
-      )
-    : null;
-
-  const expectedHarvestDate = overview.activeBatch
-    ? new Date(
-        new Date(overview.activeBatch.startedAt).getTime() + 8 * 24 * 3600 * 1000
-      ).toLocaleDateString('th-TH', { dateStyle: 'medium' })
-    : null;
 
   async function handleStartBatch(e: React.FormEvent) {
     e.preventDefault();
@@ -87,237 +77,310 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
     }
   }
 
+  async function handleRefill() {
+    setErrMsg(null);
+    setRefilling(true);
+    try {
+      await api.refillWaterTank();
+      await onRefresh();
+    } catch (err: any) {
+      setErrMsg(err.message || 'ไม่สามารถบันทึกการเติมน้ำได้');
+    } finally {
+      setRefilling(false);
+    }
+  }
+
   async function handleMarkRead(id: number) {
-    setAlertErr(null);
-    setAckingId(id);
     try {
       await api.markAlertRead(id);
       await onRefresh();
     } catch (err: any) {
-      setAlertErr(err.message || 'ไม่สามารถบันทึกการรับทราบได้');
-    } finally {
-      setAckingId(null);
+      setErrMsg(err.message);
     }
   }
 
   async function handleMarkAllRead() {
-    setAlertErr(null);
-    setAckingId('all');
     try {
       await api.markAllAlertsRead();
       await onRefresh();
     } catch (err: any) {
-      setAlertErr(err.message || 'ไม่สามารถบันทึกการอ่านทั้งหมดได้');
-    } finally {
-      setAckingId(null);
+      setErrMsg(err.message);
     }
   }
 
   const moldLabel =
     tel?.moldRisk === 'high'
-      ? { text: 'เสี่ยงเชื้อราสูง', cls: 'bg-danger-soft text-danger' }
+      ? { text: 'เสี่ยงเชื้อราสูง', cls: 'bg-danger-soft text-danger', level: 3 }
       : tel?.moldRisk === 'medium'
-      ? { text: 'เฝ้าระวังความชื้น', cls: 'bg-warn-soft text-warn' }
-      : { text: 'ความเสี่ยงต่ำ', cls: 'bg-ok-soft text-ok' };
+      ? { text: 'เฝ้าระวังความชื้น', cls: 'bg-warn-soft text-warn', level: 2 }
+      : { text: 'ความเสี่ยงต่ำ', cls: 'bg-ok-soft text-ok', level: 1 };
+
+  const tempMinBand = stage ? clampPct(stage.tempMinC, 15, 38) : 30;
+  const tempMaxBand = stage ? clampPct(stage.tempMaxC, 15, 38) : 60;
+  const tempPin = tel?.tAvg !== null && tel?.tAvg !== undefined ? clampPct(tel.tAvg, 15, 38) : null;
+
+  const rhMinBand = stage ? clampPct(stage.rhMinPct, 30, 100) : 30;
+  const rhMaxBand = stage ? clampPct(stage.rhMaxPct, 30, 100) : 65;
+  const rhPin = tel?.hAvg !== null && tel?.hAvg !== undefined ? clampPct(tel.hAvg, 30, 100) : null;
 
   return (
     <div className="space-y-6">
-      {/* 1. Active Batch / Next Action Banner */}
-      <section className="rounded-lg border border-rule bg-surface p-5">
-        {overview.activeBatch ? (
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded bg-accent-soft px-2.5 py-0.5 text-xs font-semibold text-accent tabular-nums">
-                  รอบที่ #{overview.activeBatch.batchNumber}
-                </span>
-                <span className="rounded bg-surface-muted px-2.5 py-0.5 text-xs font-medium text-ink tabular-nums">
-                  วันที่ {daysSinceStart} ของรอบ
-                </span>
-                <span className="text-xs text-muted tabular-nums">
-                  เมล็ดแห้ง {overview.activeBatch.seedWeightG} กรัม
-                </span>
-              </div>
-              <h2 className="text-xl font-semibold text-ink">
-                ขั้นตอนที่ {overview.activeBatch.currentStageOrder}: {stage?.nameTh}
+      {/* 1. Hero: Live Hybrid 6-Stage Batch Status Timeline OR Start Launchpad */}
+      {overview.activeBatch ? (
+        <BatchTimelineRail overview={overview} onGoToBatchTab={onGoToBatchTab} />
+      ) : (
+        <section className="rounded-2xl bg-yellow-soft p-6">
+          <form
+            onSubmit={handleStartBatch}
+            className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
+          >
+            <div className="space-y-1.5">
+              <h2 className="font-display text-xl font-bold text-ink">
+                พร้อมเริ่มรอบการปลูกต้นอ่อนทานตะวันใหม่
               </h2>
-              <p className="text-sm text-muted">
-                เก็บเกี่ยวที่คาดไว้: <span className="font-medium text-ink">{expectedHarvestDate}</span>
-                {stage?.stageType === 'human' && ': รอการยืนยันจากผู้ใช้'}
-              </p>
-            </div>
-
-            <button
-              type="button"
-              onClick={onGoToBatchTab}
-              className="inline-flex h-10 items-center justify-center rounded-md bg-accent px-4 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
-            >
-              จัดการขั้นตอนและบันทึกเหตุการณ์
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleStartBatch} className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-            <div className="space-y-1">
-              <h2 className="text-lg font-semibold text-ink">ยังไม่มีรอบการปลูกที่กำลังทำงาน</h2>
-              <p className="text-sm text-muted">
-                กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120-150 กรัมต่อถาด 50 ซม.) เพื่อเริ่มรอบใหม่
+              <p className="text-sm text-ink-2">
+                กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
               </p>
               {errMsg && <p className="text-sm font-medium text-danger">{errMsg}</p>}
             </div>
 
             <div className="flex flex-wrap items-end gap-3">
               <label className="block text-sm">
-                <span className="mb-1 block text-xs font-medium text-muted">น้ำหนักเมล็ดแห้ง (กรัม)</span>
+                <span className="mb-1 block text-xs font-medium text-ink-2">
+                  น้ำหนักเมล็ดแห้ง (กรัม)
+                </span>
                 <input
                   type="number"
+                  name="seedWeightG"
                   min={20}
                   max={500}
                   step="1"
                   value={seedWeightG}
                   onChange={(e) => setSeedWeightG(e.target.value)}
-                  className="h-10 w-36 rounded-md border border-rule bg-paper px-3 text-sm tabular-nums"
+                  className="h-10 w-36 rounded-pill bg-paper-2 px-4 font-mono text-sm text-ink tabular-nums"
                 />
               </label>
               <button
                 type="submit"
                 disabled={startingBatch}
-                className="inline-flex h-10 items-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-ink transition-colors hover:opacity-90 disabled:opacity-50"
+                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-pill bg-accent px-5 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
               >
-                <PlusCircle className="h-4 w-4" />
-                {startingBatch ? 'กำลังเริ่มรอบ...' : 'เริ่มรอบต้นอ่อนทานตะวัน'}
+                <PlusCircle className="h-4 w-4" aria-hidden="true" />
+                {startingBatch ? 'กำลังเริ่มรอบ…' : 'เริ่มรอบต้นอ่อนทานตะวัน'}
               </button>
             </div>
           </form>
-        )}
-      </section>
+        </section>
+      )}
 
-      {/* 2. Sensor Metrics & Agronomic Indices */}
-      <section className="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div className="rounded-lg border border-rule bg-surface p-4">
-          <div className="flex items-center justify-between">
+      {errMsg && overview.activeBatch && (
+        <div className="rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+          {errMsg}
+        </div>
+      )}
+
+      {/* 2. Visual Comfort-Band Sensor Gauges (4-col open daylight island, zero nested cards) */}
+      <section
+        aria-label="ค่าเซนเซอร์และช่วงเหมาะสมแบบเรียลไทม์"
+        className="surface-elevated grid grid-cols-1 divide-y divide-rule rounded-2xl sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0"
+      >
+        {/* Temperature Gauge */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Thermometer className="h-4 w-4" />
+              <Thermometer className="h-4 w-4 text-kmutt-orange" aria-hidden="true" />
               อุณหภูมิเฉลี่ย
             </span>
-            <span className={`rounded px-2 py-0.5 text-xs font-medium ${tempBadge.cls}`}>
+            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${tempBadge.cls}`}>
               {tempBadge.label}
             </span>
           </div>
-          <p className="mt-2 text-3xl font-semibold text-ink tabular-nums">
+
+          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
             {tel?.tAvg !== null && tel?.tAvg !== undefined ? `${tel.tAvg.toFixed(1)} °C` : '--'}
           </p>
-          <p className="mt-2 text-xs text-muted tabular-nums">
-            ถาดเพาะ #1: {tel?.t1 !== null && tel?.t1 !== undefined ? `${tel.t1.toFixed(1)}°C` : 'ERR'} | ด้านบน #2:{' '}
-            {tel?.t2 !== null && tel?.t2 !== undefined ? `${tel.t2.toFixed(1)}°C` : 'ERR'}
+
+          {/* Comfort-Band Range Bar (15°C to 38°C) */}
+          <div className="relative mt-3 h-2 w-full rounded-pill bg-paper-3">
+            <div
+              className="absolute top-0 h-full rounded-pill bg-ok-soft"
+              style={{
+                left: `${tempMinBand}%`,
+                width: `${Math.max(4, tempMaxBand - tempMinBand)}%`,
+              }}
+            />
+            {tempPin !== null && (
+              <div
+                className="absolute -top-1 h-4 w-2 -translate-x-1/2 rounded-pill bg-kmutt-orange"
+                style={{ left: `${tempPin}%` }}
+              />
+            )}
+          </div>
+
+          <p className="mt-2.5 text-xs text-muted tabular-nums">
+            ถาดเพาะ #1: <span className="font-mono">{tel?.t1 !== null && tel?.t1 !== undefined ? `${tel.t1.toFixed(1)}°` : 'ERR'}</span> | ด้านบน #2:{' '}
+            <span className="font-mono">{tel?.t2 !== null && tel?.t2 !== undefined ? `${tel.t2.toFixed(1)}°` : 'ERR'}</span>
           </p>
         </div>
 
-        <div className="rounded-lg border border-rule bg-surface p-4">
-          <div className="flex items-center justify-between">
+        {/* Humidity Gauge */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Wind className="h-4 w-4" />
+              <Wind className="h-4 w-4 text-water" aria-hidden="true" />
               ความชื้นสัมพัทธ์
             </span>
-            <span className={`rounded px-2 py-0.5 text-xs font-medium ${rhBadge.cls}`}>
+            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${rhBadge.cls}`}>
               {rhBadge.label}
             </span>
           </div>
-          <p className="mt-2 text-3xl font-semibold text-ink tabular-nums">
+
+          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
             {tel?.hAvg !== null && tel?.hAvg !== undefined ? `${tel.hAvg.toFixed(1)} %` : '--'}
           </p>
-          <p className="mt-2 text-xs text-muted tabular-nums">
-            ถาดเพาะ #1: {tel?.h1 !== null && tel?.h1 !== undefined ? `${tel.h1.toFixed(1)}%` : 'ERR'} | ด้านบน #2:{' '}
-            {tel?.h2 !== null && tel?.h2 !== undefined ? `${tel.h2.toFixed(1)}%` : 'ERR'}
+
+          {/* Comfort-Band Range Bar (30% to 100%) */}
+          <div className="relative mt-3 h-2 w-full rounded-pill bg-paper-3">
+            <div
+              className="absolute top-0 h-full rounded-pill bg-ok-soft"
+              style={{
+                left: `${rhMinBand}%`,
+                width: `${Math.max(4, rhMaxBand - rhMinBand)}%`,
+              }}
+            />
+            {rhPin !== null && (
+              <div
+                className="absolute -top-1 h-4 w-2 -translate-x-1/2 rounded-pill bg-water"
+                style={{ left: `${rhPin}%` }}
+              />
+            )}
+          </div>
+
+          <p className="mt-2.5 text-xs text-muted tabular-nums">
+            ถาดเพาะ #1: <span className="font-mono">{tel?.h1 !== null && tel?.h1 !== undefined ? `${tel.h1.toFixed(1)}%` : 'ERR'}</span> | ด้านบน #2:{' '}
+            <span className="font-mono">{tel?.h2 !== null && tel?.h2 !== undefined ? `${tel.h2.toFixed(1)}%` : 'ERR'}</span>
           </p>
         </div>
 
-        <div className="rounded-lg border border-rule bg-surface p-4">
-          <div className="flex items-center justify-between">
+        {/* VPD & 3-Step Mold Risk */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <ShieldAlert className="h-4 w-4" />
-              VPD และความเสี่ยงรา
+              <ShieldAlert className="h-4 w-4 text-warn" aria-hidden="true" />
+              VPD และเชื้อรา
             </span>
-            <span className={`rounded px-2 py-0.5 text-xs font-medium ${moldLabel.cls}`}>
+            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${moldLabel.cls}`}>
               {moldLabel.text}
             </span>
           </div>
-          <p className="mt-2 text-3xl font-semibold text-ink tabular-nums">
+
+          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
             {tel?.vpdKpa !== null && tel?.vpdKpa !== undefined ? `${tel.vpdKpa.toFixed(2)} kPa` : '--'}
           </p>
-          <p className="mt-2 text-xs text-muted tabular-nums">
-            จุดน้ำค้าง (Dew Point):{' '}
-            {tel?.dewPointC !== null && tel?.dewPointC !== undefined ? `${tel.dewPointC.toFixed(1)} °C` : '--'}
+
+          <div className="mt-3 grid grid-cols-3 gap-1.5" aria-hidden="true">
+            <div className={`h-2 rounded-pill ${moldLabel.level >= 1 ? 'bg-ok' : 'bg-paper-3'}`} />
+            <div className={`h-2 rounded-pill ${moldLabel.level >= 2 ? 'bg-warn' : 'bg-paper-3'}`} />
+            <div className={`h-2 rounded-pill ${moldLabel.level >= 3 ? 'bg-danger' : 'bg-paper-3'}`} />
+          </div>
+
+          <p className="mt-2.5 text-xs text-muted tabular-nums">
+            จุดน้ำค้าง:{' '}
+            <span className="font-mono">
+              {tel?.dewPointC !== null && tel?.dewPointC !== undefined
+                ? `${tel.dewPointC.toFixed(1)} °C`
+                : '--'}
+            </span>
           </p>
         </div>
 
-        <div className="rounded-lg border border-rule bg-surface p-4">
-          <div className="flex items-center justify-between">
+        {/* Water Tank Gauge */}
+        <div className="p-5">
+          <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Droplets className="h-4 w-4" />
+              <Droplets className="h-4 w-4 text-water" aria-hidden="true" />
               ถังน้ำสำรอง
             </span>
             <span
-              className={`rounded px-2 py-0.5 text-xs font-medium ${
-                overview.water.waterPresent
-                  ? 'bg-ok-soft text-ok'
-                  : 'bg-danger-soft text-danger'
+              className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
+                overview.water.status === 'empty'
+                  ? 'bg-danger-soft text-danger'
+                  : overview.water.status === 'nearly_empty'
+                  ? 'bg-warn-soft text-warn'
+                  : 'bg-ok-soft text-ok'
               }`}
             >
-              {overview.water.waterPresent ? 'มีน้ำพร้อมใช้' : 'น้ำหมด (ตัดปั๊ม)'}
+              {overview.water.status === 'empty'
+                ? 'น้ำหมด (ตัดปั๊ม)'
+                : overview.water.status === 'nearly_empty'
+                ? 'น้ำใกล้หมด'
+                : 'มีน้ำพร้อมใช้'}
             </span>
           </div>
-          <p
-            className={`mt-2 text-3xl font-semibold ${
-              overview.water.waterPresent ? 'text-ink' : 'text-danger'
-            }`}
+
+          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
+            {overview.water.remainingPercent}%
+          </p>
+
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-pill bg-paper-3">
+            <div
+              className={`scale-bar-fill h-full w-full rounded-pill ${
+                overview.water.status === 'empty'
+                  ? 'bg-danger'
+                  : overview.water.status === 'nearly_empty'
+                  ? 'bg-warn'
+                  : 'bg-water'
+              }`}
+              style={{
+                transform: `scaleX(${Math.max(0, Math.min(100, overview.water.remainingPercent)) / 100})`,
+              }}
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={refilling}
+            onClick={handleRefill}
+            className="mt-3 h-8 w-full whitespace-nowrap rounded-pill bg-paper-3 px-3 text-xs font-medium text-ink transition-colors hover:bg-rule"
           >
-            {overview.water.waterPresent ? 'มีน้ำ' : 'น้ำหมด'}
-          </p>
-          <p className="mt-2 text-xs text-muted">
-            {overview.water.waterPresent
-              ? 'เซนเซอร์ XKC-Y25-V: ตรวจพบน้ำปกติ'
-              : 'เซนเซอร์ XKC-Y25-V: ไม่พบน้ำ ตัดปั๊มอัตโนมัติ'}
-          </p>
+            {refilling ? 'กำลังบันทึก…' : 'เติมน้ำเต็มถัง (รีเซ็ตตัวนับ)'}
+          </button>
         </div>
       </section>
 
-      {/* 3. Unread Alerts */}
-      <section className="rounded-lg border border-rule bg-surface p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="flex items-center gap-2 text-base font-semibold text-ink">
-            <AlertTriangle className="h-4 w-4 text-warn" />
-            การแจ้งเตือนที่ยังไม่อ่าน ({overview.unreadAlerts.length})
-          </h3>
-          {overview.unreadAlerts.length > 0 && (
+      {/* 3. Compact Smart Alerts Strip */}
+      {overview.unreadAlerts.length === 0 ? (
+        <div className="flex items-center gap-2.5 rounded-2xl bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
+          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>ไม่มีการแจ้งเตือนค้างอยู่ สภาพแวดล้อมและอุปกรณ์ทำงานปกติ</span>
+        </div>
+      ) : (
+        <section className="surface-elevated rounded-2xl p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 font-display text-base font-bold text-ink">
+              <AlertTriangle className="h-4 w-4 text-warn" aria-hidden="true" />
+              การแจ้งเตือนที่ยังไม่อ่าน ({overview.unreadAlerts.length})
+            </h3>
             <button
               type="button"
-              disabled={ackingId !== null}
               onClick={handleMarkAllRead}
-              className="inline-flex h-8 items-center gap-1.5 rounded border border-rule px-3 text-xs font-medium text-muted transition-colors hover:bg-surface-muted hover:text-ink disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-pill bg-paper-3 px-3.5 text-xs font-medium text-ink-2 transition-colors hover:bg-rule hover:text-ink"
             >
-              <BellOff className="h-3.5 w-3.5" />
-              {ackingId === 'all' ? 'กำลังบันทึก...' : 'อ่านทั้งหมดแล้ว'}
+              <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
+              อ่านทั้งหมดแล้ว
             </button>
-          )}
-        </div>
-
-        {alertErr && (
-          <p className="mb-3 rounded bg-danger-soft px-3 py-2 text-sm text-danger">{alertErr}</p>
-        )}
-
-        {overview.unreadAlerts.length === 0 ? (
-          <div className="flex items-center gap-2 rounded-md bg-surface-muted px-4 py-3 text-sm text-muted">
-            <CheckCircle2 className="h-4 w-4 text-ok" />
-            ไม่มีการแจ้งเตือนค้างอยู่ ระบบทำงานปกติ
           </div>
-        ) : (
+
           <ul className="divide-y divide-rule">
             {overview.unreadAlerts.map((a) => (
-              <li key={a.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <li
+                key={a.id}
+                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+              >
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span
-                      className={`rounded px-2 py-0.5 text-xs font-medium ${
+                      className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
                         a.severity === 'critical'
                           ? 'bg-danger-soft text-danger'
                           : a.severity === 'warning'
@@ -325,26 +388,31 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
                           : 'bg-accent-soft text-accent'
                       }`}
                     >
-                      {a.severity === 'critical' ? 'วิกฤต' : a.severity === 'warning' ? 'เตือน' : 'แจ้งข้อมูล'}
+                      {a.severity === 'critical'
+                        ? 'วิกฤต'
+                        : a.severity === 'warning'
+                        ? 'เตือน'
+                        : 'แจ้งข้อมูล'}
                     </span>
-                    <span className="text-sm font-semibold text-ink">{a.title}</span>
-                    <span className="text-xs text-muted tabular-nums">{formatThaiDateTime(a.created_at)}</span>
+                    <span className="text-sm font-medium text-ink">{a.title}</span>
+                    <span className="font-mono text-xs text-muted tabular-nums">
+                      {formatThaiDateTime(a.created_at)}
+                    </span>
                   </div>
                   <p className="mt-1 text-sm text-muted">{a.message}</p>
                 </div>
                 <button
                   type="button"
-                  disabled={ackingId !== null}
                   onClick={() => handleMarkRead(a.id)}
-                  className="h-8 shrink-0 rounded border border-rule px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-50"
+                  className="h-9 shrink-0 whitespace-nowrap rounded-pill bg-paper-3 px-4 text-xs font-medium text-ink transition-colors hover:bg-rule"
                 >
-                  {ackingId === a.id ? 'กำลังบันทึก...' : 'รับทราบ'}
+                  รับทราบ
                 </button>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </div>
   );
 }
