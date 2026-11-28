@@ -22,7 +22,7 @@
 - [ ] **Day 2 — Sun 29 Nov: Backend Engine & React Dashboard (Tasks 3–4)**
   - [ ] **[Physical]** Blackout Day 1 — keep covered, no bottom-watering, verify DHT22 #1 & #2 readings.
   - [x] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
-  - [ ] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
+  - [x] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
   - [ ] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
 - [ ] **Day 3 — Mon 30 Nov: Lab Migration to Raspberry Pi 5 (Task 5)**
   - [ ] **[Physical]** Blackout Day 2 — seedlings pushing against top tray.
@@ -328,23 +328,23 @@ IoT-Final/
   3. **ประวัติและเปรียบเทียบรอบ (Batch History & Comparison):** Table and bar charts comparing Seed Weight (g), Fresh Yield (kg), **Yield Ratio (เท่า)**, Days, Avg Temp/RH, `% Time in Range`, Total Light Hours, and Total Water Used across completed and cancelled batches.
   4. **สุขภาพระบบ (System Health):** ESP32 online status & last seen timestamp, disconnect count, DHT1 vs DHT2 divergence (`Δ°C`, `Δ%RH`) & read failure count, and cumulative operating hours of pumps, fans, and grow lights.
 
-- [ ] **Step 1: Scaffold Vite + React + TypeScript + Tailwind + Recharts + Lucide icons in `frontend/`**
+- [x] **Step 1: Scaffold Vite + React + TypeScript + Tailwind + Recharts + Lucide icons in `frontend/`**
   Create `package.json`, `tsconfig.json`, `vite.config.ts`, `nginx.conf` (proxying `/api` and `/ws` to `http://backend:3000`), and `Dockerfile`.
 
-- [ ] **Step 2: Implement `types.ts`, `api.ts`, and WebSocket live-sync hook in `App.tsx`**
+- [x] **Step 2: Implement `types.ts`, `api.ts`, and WebSocket live-sync hook in `App.tsx`**
   Connect to `/ws` on mount, auto-reconnect on drop, and update overview state, actuator statuses, and alert badges in real time without page refresh.
 
-- [ ] **Step 3: Implement `LiveOverview.tsx`, `ActuatorControls.tsx`, and `BatchStepper.tsx`**
+- [x] **Step 3: Implement `LiveOverview.tsx`, `ActuatorControls.tsx`, and `BatchStepper.tsx`**
   Include the conflict-warning modal when a manual command contradicts active stage rules, the timed pulse button for Pump #1 (Left) and Pump #2 (Right), the `"เติมน้ำเต็มถัง"` button, and the human-step confirmation / harvest yield-ratio dialog.
 
-- [ ] **Step 4: Implement `TelemetryCharts.tsx`, `BatchComparison.tsx`, and `SystemHealth.tsx`**
+- [x] **Step 4: Implement `TelemetryCharts.tsx`, `BatchComparison.tsx`, and `SystemHealth.tsx`**
   Render Recharts area/line charts with `<ReferenceArea />` for the active stage's optimal temperature & humidity band, `<ReferenceDot />` for observation notes, side-by-side batch Yield Ratio comparison, and hardware health diagnostics.
 
-- [ ] **Step 5: Build frontend and verify zero TypeScript / bundle errors**
+- [x] **Step 5: Build frontend and verify zero TypeScript / bundle errors**
   Run: `cd frontend && npm install && npm run build`
   Expected: Vite production build succeeds in `frontend/dist`.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
   ```bash
   git add frontend/
   git commit -m "feat(frontend): add React dashboard with live WebSocket telemetry, batch stepper, and comparison charts"

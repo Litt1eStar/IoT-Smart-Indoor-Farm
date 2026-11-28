@@ -1,0 +1,71 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: botanical-stone · scope: app · v2.0.0 */
+/* Critique: Warm botanical-stone operational console with tabular numerals, single-axis telemetry charts, and zero nested card chrome. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: 'IBM Plex Sans Thai', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --color-paper: #f6f6f2;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eeefe8;
+  --color-ink: #18201b;
+  --color-muted: #5b665e;
+  --color-rule: #d9ddd4;
+
+  --color-accent: #1d6b47;
+  --color-accent-ink: #ffffff;
+  --color-accent-soft: #e6f2eb;
+
+  --color-ok: #1f6e4a;
+  --color-ok-soft: #e6f3ec;
+  --color-warn: #9a5b13;
+  --color-warn-soft: #fcf1e0;
+  --color-danger: #a82828;
+  --color-danger-soft: #fbeaea;
+
+  --color-focus: #1d6b47;
+}
+
+html,
+body {
+  overflow-x: clip;
+  background-color: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+*:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+::selection {
+  background-color: var(--color-accent-soft);
+  color: var(--color-ink);
+}
+
+:root {
+  scrollbar-color: var(--color-rule) var(--color-paper);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
