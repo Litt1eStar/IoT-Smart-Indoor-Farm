@@ -48,7 +48,8 @@ Every task and step, whatever its size (firmware, infra, backend, frontend, scri
      1. Change the completed checkboxes in `docs/superpowers/plans/2026-11-28-smart-farm-implementation-plan.md` from `- [ ]` to `- [x]`.
      2. When a major milestone is completed, also update the status table in **Section 8 (`## 8. ความคืบหน้า`)** of `docs/smart-farm-summary.md`.
      3. Commit the code plus the updated plan/docs together, using the commit message given in the plan where one exists.
-   - Never commit unapproved or untested work, and never mark a checkbox done before approval.
+     4. Push the commit to GitHub right away (`git push origin main`, remote `origin` = `https://github.com/Litt1eStar/IoT-Smart-Indoor-Farm`) so the Droplet and Raspberry Pi 5 can `git pull` the latest approved code. Confirm the push succeeded (local `main` matches `origin/main`) and report it.
+   - Never commit or push unapproved or untested work, and never mark a checkbox done before approval.
 
 ## 4. Non-Negotiable Technical Constraints
 

@@ -6,7 +6,7 @@
 
 **Architecture:** An ESP32 edge controller reads 2× DHT22 sensors and 1× XKC-Y25-V water level sensor, drives 2 bottom-watering pumps (Left/Right tray zones with `duration_ms` pulses), 2 ventilation fans (Intake/Exhaust), and 1 mechanical grow-light relay, syncing active stage rules to LittleFS via MQTT (`farm/shelf-1/#`). A Docker Compose stack runs Eclipse Mosquitto, PostgreSQL 16 + TimescaleDB (hypertables + continuous aggregates), a Fastify TypeScript backend (automation engine, VPD/Dew Point/Mold Risk calculator, water dead-reckoning, WebSocket streaming, LINE Messaging API alerts), and a React + Vite + Tailwind dashboard served via Nginx.
 
-**Tech Stack:** ESP32 (Arduino C++, `DHT.h`, `PubSubClient`, `ArduinoJson`, `LittleFS`), Docker Compose, Eclipse Mosquitto 2, TimescaleDB (`timescale/timescaledb:latest-pg16`), Node.js 20 + TypeScript + Fastify + `pg` + `mqtt` + `@fastify/websocket` + Vitest, React 18 + TypeScript + Vite + Tailwind CSS + Recharts.
+**Tech Stack:** ESP32 (Arduino C++, `DHTesp`, `PubSubClient`, `ArduinoJson`, `LittleFS`), Docker Compose, Eclipse Mosquitto 2, TimescaleDB (`timescale/timescaledb:latest-pg16`), Node.js 20 + TypeScript + Fastify + `pg` + `mqtt` + `@fastify/websocket` + Vitest, React 18 + TypeScript + Vite + Tailwind CSS + Recharts.
 
 **Spec:** `docs/smart-farm-summary.md`
 
@@ -152,8 +152,8 @@ IoT-Final/
   - Continuous aggregates: `telemetry_15min`, `telemetry_hourly`.
   - Seeded profile `'sunflower-microgreen'` (6 stages matching Section 3 of spec) and 3 historical batches (2 completed, 1 cancelled due to mold) for presentation comparison.
 
-- [ ] **Step 1: Create `.env.example` and `docker-compose.yml`**
-  Define services `mosquitto` (port `1883`), `timescaledb` (`timescale/timescaledb:latest-pg16`, port `5432`, mounting `db/*.sql` to `/docker-entrypoint-initdb.d/`), `backend` (port `3000`), and `frontend` (port `80`), all with `restart: unless-stopped` and JSON file log rotation (`max-size: "10m"`, `max-file: "3"`).
+- [x] **Step 1: Create `.env.example` and `docker-compose.yml`**
+  Define services `mosquitto` (port `1883`), `timescaledb` (`timescale/timescaledb:latest-pg16`, port `5432` bound to `127.0.0.1` via `${LOCAL_BIND_IP:-127.0.0.1}`), `backend` (port `3000` bound to `127.0.0.1`), and `frontend` (port `80`), all with `restart: unless-stopped`, JSON file log rotation (`max-size: "10m"`, `max-file: "3"`), `${VAR:?}` required-secret guards for `MQTT_USER`, `MQTT_PASSWORD`, and `POSTGRES_PASSWORD`, and DigitalOcean Cloud Firewall rules documented in `.env.example` for public ports `1883` and `80`.
 
 - [ ] **Step 2: Create `mosquitto/mosquitto.conf` and `mosquitto/entrypoint.sh`**
   Configure `listener 1883`, `allow_anonymous false`, `persistence true`, and generate `/mosquitto/config/passwd` from `MQTT_USER` and `MQTT_PASSWORD` environment variables on container startup.
@@ -208,7 +208,7 @@ IoT-Final/
   - `farm/shelf-1/status` (Retained LWT): `"online"` / `"offline"`
 
 - [ ] **Step 1: Implement `firmware/esp32_mqtt_farm/esp32_mqtt_farm.ino`**
-  Build on the proven pinout and `pumpSafety()` from `test-sensor/test-sensor.ino` (`DHT1=4`, `DHT2=18`, `WATER=23`, `PUMP1=33`, `PUMP2=25`, `FAN1=26`, `FAN2=27`, `LIGHT=21`, all relays Active Low). Add:
+  Build from the hardware-verified `test-sensor/test-sensor.ino` pinout and `pumpSafety()` logic, migrating from `DHT.h` to `DHTesp` (reading sensors sequentially ≥2.5s apart per Spec §9 to avoid `Interrupt wdt timeout` resets), since no prior `esp32_mqtt_farm.ino` exists in the repo (`DHT1=4`, `DHT2=18`, `WATER=23`, `PUMP1=33`, `PUMP2=25`, `FAN1=26`, `FAN2=27`, `LIGHT=21`, all relays Active Low). Add:
   - Non-blocking Wi-Fi + MQTT reconnect (`PubSubClient`) with LWT on `farm/shelf-1/status`.
   - NTP time sync (`configTime(7 * 3600, 0, "pool.ntp.org")`).
   - LittleFS persistence of `/config.json` received on `farm/shelf-1/config` and offline telemetry ring buffer (`/offline_log.jsonl`) flushed on reconnect.
