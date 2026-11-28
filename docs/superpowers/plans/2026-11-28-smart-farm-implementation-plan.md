@@ -155,7 +155,7 @@ IoT-Final/
 - [x] **Step 1: Create `.env.example` and `docker-compose.yml`**
   Define services `mosquitto` (port `1883`), `timescaledb` (`timescale/timescaledb:latest-pg16`, port `5432` bound to `127.0.0.1` via `${LOCAL_BIND_IP:-127.0.0.1}`), `backend` (port `3000` bound to `127.0.0.1`), and `frontend` (port `80`), all with `restart: unless-stopped`, JSON file log rotation (`max-size: "10m"`, `max-file: "3"`), `${VAR:?}` required-secret guards for `MQTT_USER`, `MQTT_PASSWORD`, and `POSTGRES_PASSWORD`, and DigitalOcean Cloud Firewall rules documented in `.env.example` for public ports `1883` and `80`.
 
-- [ ] **Step 2: Create `mosquitto/mosquitto.conf` and `mosquitto/entrypoint.sh`**
+- [x] **Step 2: Create `mosquitto/mosquitto.conf` and `mosquitto/entrypoint.sh`**
   Configure `listener 1883`, `allow_anonymous false`, `persistence true`, and generate `/mosquitto/config/passwd` from `MQTT_USER` and `MQTT_PASSWORD` environment variables on container startup.
 
 - [ ] **Step 3: Write `db/01_schema.sql` with TimescaleDB hypertables, continuous aggregates, and compression**
