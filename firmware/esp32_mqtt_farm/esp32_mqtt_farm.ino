@@ -26,7 +26,7 @@
 #define SECRET_MQTT_HOST "192.168.1.100"
 #endif
 #ifndef SECRET_MQTT_PORT
-#define SECRET_MQTT_PORT 1883
+#define SECRET_MQTT_PORT 1884
 #endif
 #ifndef SECRET_MQTT_USER
 #define SECRET_MQTT_USER "farm_device"
