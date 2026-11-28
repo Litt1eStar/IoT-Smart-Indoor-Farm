@@ -16,7 +16,7 @@
 
 - [ ] **Day 1 — Sat 28 Nov (Today): Physical Seed Soak + Infra & ESP32 Firmware (Tasks 1–2)**
   - [ ] **[Physical]** Soak 140g dry sunflower seeds for 6–8 hours, rinse floating seeds, sow into 50 cm tray, mist medium, and cover with weighted blackout tray (1–2 kg).
-  - [ ] **[Software]** Complete Task 1 (Docker Compose + Mosquitto + TimescaleDB schema & seed data).
+  - [x] **[Software]** Complete Task 1 (Docker Compose + Mosquitto + TimescaleDB schema & seed data).
   - [ ] **[Software]** Complete Task 2 (`esp32_mqtt_farm.ino` firmware + simulator script).
   - [ ] **[Deploy]** Run Docker stack on **DigitalOcean Droplet** (`ports 80, 1883`), flash ESP32 with `MQTT_HOST = <DROPLET_IP>`, verify live telemetry logging every 1 minute.
 - [ ] **Day 2 — Sun 29 Nov: Backend Engine & React Dashboard (Tasks 3–4)**
@@ -158,17 +158,17 @@ IoT-Final/
 - [x] **Step 2: Create `mosquitto/mosquitto.conf` and `mosquitto/entrypoint.sh`**
   Configure `listener 1883`, `allow_anonymous false`, `persistence true`, and generate `/mosquitto/config/passwd` from `MQTT_USER` and `MQTT_PASSWORD` environment variables on container startup.
 
-- [ ] **Step 3: Write `db/01_schema.sql` with TimescaleDB hypertables, continuous aggregates, and compression**
+- [x] **Step 3: Write `db/01_schema.sql` with TimescaleDB hypertables, continuous aggregates, and compression**
   Create `CREATE EXTENSION IF NOT EXISTS timescaledb;`, relational tables (`plant_profiles`, `plant_stages`, `batches` with `seed_weight_g` and `yield_kg`, `batch_stage_logs`, `batch_notes`, `alerts`, `system_state` with `tank_capacity_ml`, `water_used_ml`, `last_refill_at`, `manual_override_until`), hypertables `sensor_telemetry` and `actuator_events` (`chunk_time_interval => INTERVAL '7 days'`), continuous aggregates `telemetry_15min` and `telemetry_hourly`, and `add_compression_policy('sensor_telemetry', INTERVAL '14 days')`.
 
-- [ ] **Step 4: Write `db/02_seed_profiles_and_history.sql`**
+- [x] **Step 4: Write `db/02_seed_profiles_and_history.sql`**
   Insert the 6-stage Sunflower Microgreen profile (Soak 6–8h, Sow & Cover 120–150g, Blackout 3d with 0 watering and max RH 80%, Uncover tray, Light Growth 4d with 14h light / 2×10s bottom-watering / target RH 50–70% / hysteresis 2% / 12h pre-harvest dry lockout, Harvest Day 7–9) plus 3 realistic historical batches with hourly telemetry so the comparison dashboard works immediately.
 
-- [ ] **Step 5: Verify database & Mosquitto containers boot and initialize schema**
+- [x] **Step 5: Verify database & Mosquitto containers boot and initialize schema**
   Run: `docker compose up -d mosquitto timescaledb && docker compose exec timescaledb psql -U farm -d smartfarm -c "\dt" -c "SELECT count(*) FROM plant_stages;"`
   Expected: All tables listed and `count = 6` stages for sunflower microgreens.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
   ```bash
   git add docker-compose.yml .env.example mosquitto/ db/
   git commit -m "feat(infra): add Docker Compose, Mosquitto auth, and TimescaleDB schema with seed data"
