@@ -1,0 +1,273 @@
+import type { FastifyInstance } from 'fastify';
+import { evaluateStageConflict } from '../automationEngine.js';
+import { config } from '../config.js';
+import {
+  advanceBatchStage,
+  createBatch,
+  getActiveBatchAndStage,
+  getBatchesWithStats,
+  getHealthStats,
+  getOverviewData,
+  getSystemState,
+  getTelemetrySeries,
+  pool,
+  refillWaterTank,
+  setManualOverride,
+} from '../db.js';
+import { publishActuatorCommand, publishStageConfig } from '../mqttClient.js';
+import type { ActuatorCommandPayload } from '../types.js';
+import { broadcastWs } from './ws.js';
+
+export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/health', async () => {
+    await pool.query('SELECT 1');
+    return { ok: true, shelfId: config.shelfId };
+  });
+
+  app.get('/api/profiles', async () => {
+    const profiles = await pool.query(`SELECT * FROM plant_profiles ORDER BY id ASC`);
+    const stages = await pool.query(`SELECT * FROM plant_stages ORDER BY profile_id, stage_order ASC`);
+    return profiles.rows.map((p: any) => ({
+      ...p,
+      stages: stages.rows.filter((s: any) => s.profile_id === p.id),
+    }));
+  });
+
+  app.get('/api/overview', async () => {
+    return getOverviewData();
+  });
+
+  app.get<{ Querystring: { range?: string; batchId?: string } }>(
+    '/api/telemetry',
+    async (req) => {
+      const range = req.query.range === 'batch' ? 'batch' : '24h';
+      const batchId = req.query.batchId ? Number(req.query.batchId) : undefined;
+      return getTelemetrySeries(range, batchId);
+    }
+  );
+
+  app.post<{ Body: ActuatorCommandPayload }>('/api/actuators', async (req, reply) => {
+    const body = req.body || {};
+    const sys = await getSystemState();
+    const active = await getActiveBatchAndStage();
+
+    if ((body.pump1 === true || body.pump2 === true) && !sys.waterPresent) {
+      return reply.status(409).send({
+        conflict: true,
+        waterEmpty: true,
+        warning: 'ไม่สามารถเปิดปั๊มน้ำได้ เนื่องจากเซนเซอร์ตรวจพบว่าน้ำในถังหมด',
+      });
+    }
+
+    const warning = evaluateStageConflict(active.stage, body);
+    if (warning && !body.forceOverride) {
+      return reply.status(409).send({
+        conflict: true,
+        warning,
+      });
+    }
+
+    const overrideUntil = new Date(Date.now() + config.manualOverrideMinutes * 60 * 1000);
+    await setManualOverride(overrideUntil);
+
+    const cmd: ActuatorCommandPayload = {
+      ...(typeof body.pump1 === 'boolean' ? { pump1: body.pump1 } : {}),
+      ...(typeof body.pump2 === 'boolean' ? { pump2: body.pump2 } : {}),
+      ...(typeof body.fan1 === 'boolean' ? { fan1: body.fan1 } : {}),
+      ...(typeof body.fan2 === 'boolean' ? { fan2: body.fan2 } : {}),
+      ...(typeof body.light === 'boolean' ? { light: body.light } : {}),
+      ...(typeof body.duration_ms === 'number'
+        ? { duration_ms: Math.min(Math.max(body.duration_ms, 500), 30000) }
+        : {}),
+      source: 'manual',
+    };
+    publishActuatorCommand(cmd);
+
+    return {
+      ok: true,
+      manualOverrideUntil: overrideUntil.toISOString(),
+      command: cmd,
+    };
+  });
+
+  app.post('/api/actuators/auto', async () => {
+    await setManualOverride(null);
+    return { ok: true, manualOverrideUntil: null };
+  });
+
+  app.post('/api/water/refill', async () => {
+    await refillWaterTank();
+    broadcastWs('batch_updated', { action: 'water_refill' });
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string } }>('/api/alerts/:id/read', async (req) => {
+    await pool.query(`UPDATE alerts SET is_read = TRUE, read_at = NOW() WHERE id = $1`, [
+      Number(req.params.id),
+    ]);
+    return { ok: true };
+  });
+
+  app.post('/api/alerts/read-all', async () => {
+    await pool.query(
+      `UPDATE alerts SET is_read = TRUE, read_at = NOW() WHERE shelf_id = $1 AND is_read = FALSE`,
+      [config.shelfId]
+    );
+    return { ok: true };
+  });
+
+  app.get('/api/batches', async () => {
+    return getBatchesWithStats();
+  });
+
+  app.post<{ Body: { profileId?: string; seedWeightG: number } }>(
+    '/api/batches',
+    async (req, reply) => {
+      const profileId = req.body?.profileId || 'sunflower-microgreen';
+      const seedWeightG = Number(req.body?.seedWeightG);
+      if (!Number.isFinite(seedWeightG) || seedWeightG <= 0) {
+        return reply.status(400).send({ error: 'seedWeightG must be > 0' });
+      }
+      try {
+        const batch = await createBatch(profileId, seedWeightG);
+        const active = await getActiveBatchAndStage();
+        if (active.stage) publishStageConfig(active.stage);
+        broadcastWs('batch_updated', { batchId: batch.id, action: 'created' });
+        return batch;
+      } catch (err: any) {
+        if (err.code === '23505') {
+          return reply.status(409).send({ error: 'มีรอบการปลูกที่กำลังทำงานอยู่แล้ว' });
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.post<{ Params: { id: string } }>('/api/batches/:id/confirm-stage', async (req, reply) => {
+    const batch = await advanceBatchStage(Number(req.params.id), 'confirmed', 'user');
+    if (!batch) return reply.status(404).send({ error: 'Active batch not found' });
+    const active = await getActiveBatchAndStage();
+    if (active.stage) publishStageConfig(active.stage);
+    broadcastWs('batch_updated', { batchId: batch.id, action: 'confirm_stage' });
+    return batch;
+  });
+
+  app.post<{ Params: { id: string }; Body: { hours?: number; earlyHarvest?: boolean } }>(
+    '/api/batches/:id/extend',
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      if (req.body?.earlyHarvest) {
+        const bRes = await pool.query(`SELECT * FROM batches WHERE id = $1 AND status = 'active'`, [
+          id,
+        ]);
+        if (bRes.rows.length === 0) return reply.status(404).send({ error: 'Active batch not found' });
+        const maxStage = await pool.query(
+          `SELECT MAX(stage_order) AS max_order FROM plant_stages WHERE profile_id = $1`,
+          [bRes.rows[0].profile_id]
+        );
+        const harvestOrder = Number(maxStage.rows[0].max_order);
+        const upd = await pool.query(
+          `UPDATE batches SET current_stage_order = $2, stage_started_at = NOW(), stage_extended_hours = 0
+           WHERE id = $1 RETURNING *`,
+          [id, harvestOrder]
+        );
+        await pool.query(
+          `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+           VALUES ($1, $2, 'started', 'user', 'ผู้ใช้เลือกเก็บเกี่ยวก่อนกำหนด')`,
+          [id, harvestOrder]
+        );
+        const active = await getActiveBatchAndStage();
+        if (active.stage) publishStageConfig(active.stage);
+        broadcastWs('batch_updated', { batchId: id, action: 'early_harvest' });
+        return upd.rows[0];
+      }
+
+      const hours = Number(req.body?.hours || 12);
+      const upd = await pool.query(
+        `UPDATE batches SET stage_extended_hours = stage_extended_hours + $2
+         WHERE id = $1 AND status = 'active' RETURNING *`,
+        [id, hours]
+      );
+      if (upd.rows.length === 0) return reply.status(404).send({ error: 'Active batch not found' });
+      await pool.query(
+        `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+         VALUES ($1, $2, 'extended', 'user', $3)`,
+        [id, upd.rows[0].current_stage_order, `ขยายเวลา ${hours} ชั่วโมง`]
+      );
+      broadcastWs('batch_updated', { batchId: id, action: 'extended' });
+      return upd.rows[0];
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { yieldKg: number; notes?: string } }>(
+    '/api/batches/:id/harvest',
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      const yieldKg = Number(req.body?.yieldKg);
+      if (!Number.isFinite(yieldKg) || yieldKg < 0) {
+        return reply.status(400).send({ error: 'yieldKg must be >= 0' });
+      }
+      const upd = await pool.query(
+        `UPDATE batches
+         SET status = 'completed', yield_kg = $2, harvest_notes = $3, ended_at = NOW()
+         WHERE id = $1 AND status = 'active'
+         RETURNING *`,
+        [id, yieldKg, req.body?.notes || null]
+      );
+      if (upd.rows.length === 0) return reply.status(404).send({ error: 'Active batch not found' });
+      await pool.query(
+        `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+         VALUES ($1, $2, 'harvested', 'user', $3)`,
+        [id, upd.rows[0].current_stage_order, `เก็บเกี่ยว ${yieldKg} กก. (${upd.rows[0].yield_ratio}x)`]
+      );
+      publishActuatorCommand({ pump1: false, pump2: false, fan1: false, fan2: false, light: false, source: 'auto' });
+      broadcastWs('batch_updated', { batchId: id, action: 'harvested' });
+      return upd.rows[0];
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { reason: string } }>(
+    '/api/batches/:id/cancel',
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      const reason = String(req.body?.reason || '').trim();
+      if (!reason) return reply.status(400).send({ error: 'Cancel reason is required' });
+      const upd = await pool.query(
+        `UPDATE batches
+         SET status = 'cancelled', cancel_reason = $2, ended_at = NOW()
+         WHERE id = $1 AND status = 'active'
+         RETURNING *`,
+        [id, reason]
+      );
+      if (upd.rows.length === 0) return reply.status(404).send({ error: 'Active batch not found' });
+      await pool.query(
+        `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+         VALUES ($1, $2, 'cancelled', 'user', $3)`,
+        [id, upd.rows[0].current_stage_order, reason]
+      );
+      publishActuatorCommand({ pump1: false, pump2: false, fan1: false, fan2: false, light: false, source: 'auto' });
+      broadcastWs('batch_updated', { batchId: id, action: 'cancelled' });
+      return upd.rows[0];
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { note: string; category?: string } }>(
+    '/api/batches/:id/notes',
+    async (req, reply) => {
+      const id = Number(req.params.id);
+      const note = String(req.body?.note || '').trim();
+      if (!note) return reply.status(400).send({ error: 'note is required' });
+      const category = req.body?.category || 'observation';
+      const ins = await pool.query(
+        `INSERT INTO batch_notes (batch_id, category, note) VALUES ($1, $2, $3) RETURNING *`,
+        [id, category, note]
+      );
+      broadcastWs('batch_updated', { batchId: id, action: 'note_added' });
+      return ins.rows[0];
+    }
+  );
+
+  app.get('/api/health-stats', async () => {
+    return getHealthStats();
+  });
+}

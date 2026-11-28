@@ -21,7 +21,7 @@
   - [ ] **[Deploy]** Run Docker stack on **DigitalOcean Droplet** (`ports 80, 1883`), flash ESP32 with `MQTT_HOST = <DROPLET_IP>`, verify live telemetry logging every 1 minute.
 - [ ] **Day 2 — Sun 29 Nov: Backend Engine & React Dashboard (Tasks 3–4)**
   - [ ] **[Physical]** Blackout Day 1 — keep covered, no bottom-watering, verify DHT22 #1 & #2 readings.
-  - [ ] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
+  - [x] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
   - [ ] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
   - [ ] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
 - [ ] **Day 3 — Mon 30 Nov: Lab Migration to Raspberry Pi 5 (Task 5)**
@@ -266,7 +266,7 @@ IoT-Final/
   - `GET /api/health-stats` (ESP32 uptime, disconnect count, sensor error count, pump/light cumulative runtime hours)
   - `WS /ws` (pushes `telemetry`, `actuator_state`, `alert`, `batch_updated` events in real time)
 
-- [ ] **Step 1: Write failing unit tests in `backend/tests/agronomic.test.ts` and `backend/tests/automationEngine.test.ts`**
+- [x] **Step 1: Write failing unit tests in `backend/tests/agronomic.test.ts` and `backend/tests/automationEngine.test.ts`**
   Test:
   1. `calculateDewPointC(28, 80)` ≈ `24.2°C` and `calculateVpdKpa(28, 80)` ≈ `0.76 kPa`.
   2. `evaluateMoldRisk(29, 82, 125)` returns `'high'` after >120 minutes at `RH > 80%` and `Temp > 28°C`.
@@ -274,25 +274,25 @@ IoT-Final/
   4. `estimateWaterRemainingPercent(5000, 4200, true)` returns `{ remainingPercent: 16, status: 'nearly_empty' }`, and `estimateWaterRemainingPercent(5000, 1000, false)` returns `{ remainingPercent: 0, status: 'empty' }`.
   5. Automation engine hysteresis: when stage max RH is `70%` with hysteresis `2%`, fans turn ON at `>= 72%` and stay ON until `<= 68%`; during the final 12 hours before harvest, scheduled watering returns `shouldWater: false`; when manual override is active (`now < manualOverrideUntil`), automatic actuator changes are suppressed except dry-tank pump safety cutoff.
 
-- [ ] **Step 2: Run Vitest to verify tests fail**
+- [x] **Step 2: Run Vitest to verify tests fail**
   Run: `cd backend && npx vitest run`
   Expected: FAIL with missing modules `../src/agronomic` and `../src/automationEngine`.
 
-- [ ] **Step 3: Implement `backend/src/agronomic.ts` and `backend/src/automationEngine.ts`**
+- [x] **Step 3: Implement `backend/src/agronomic.ts` and `backend/src/automationEngine.ts`**
   Implement Magnus-Tetens dew point and saturation vapor pressure equations, dual-DHT failover & divergence detection, dead-reckoning water consumption tracker (`pump_runtime_s * flow_rate_ml_per_s`), hysteresis fan controller, periodic 3-min/hour air exchange, 2-hour repeat reminder for unconfirmed human stages, and 12-hour pre-harvest watering lockout.
 
-- [ ] **Step 4: Run Vitest to verify unit tests pass**
+- [x] **Step 4: Run Vitest to verify unit tests pass**
   Run: `cd backend && npx vitest run`
   Expected: PASS (all agronomic and automation engine tests green).
 
-- [ ] **Step 5: Implement `db.ts`, `mqttClient.ts`, `lineNotifier.ts`, `routes/api.ts`, `routes/ws.ts`, and `index.ts`**
+- [x] **Step 5: Implement `db.ts`, `mqttClient.ts`, `lineNotifier.ts`, `routes/api.ts`, `routes/ws.ts`, and `index.ts`**
   Connect Fastify to TimescaleDB and Mosquitto, broadcast all incoming telemetry/state/alert events over `@fastify/websocket`, publish retained `farm/shelf-1/config` whenever the active stage changes, and send critical alerts (water empty, water nearly empty, high mold risk, human stage due, ESP32 offline) via LINE Messaging API (with graceful console fallback when `LINE_CHANNEL_ACCESS_TOKEN` is unset).
 
-- [ ] **Step 6: Verify backend builds and passes all tests**
+- [x] **Step 6: Verify backend builds and passes all tests**
   Run: `cd backend && npm run build && npx vitest run`
   Expected: TypeScript compiles cleanly with 0 errors and all tests pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
   ```bash
   git add backend/
   git commit -m "feat(backend): add Fastify server, TimescaleDB queries, agronomic metrics, and automation engine"
