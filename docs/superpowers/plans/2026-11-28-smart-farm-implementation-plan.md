@@ -362,17 +362,17 @@ IoT-Final/
 - Consumes: Full Docker Compose stack (`mosquitto`, `timescaledb`, `backend`, `frontend`) and `scripts/simulate-esp32.ts`.
 - Produces: Verified end-to-end stack and one-command database dump/restore script for Monday's move from DigitalOcean Droplet to Raspberry Pi 5.
 
-- [ ] **Step 1: Write `scripts/migrate-droplet-to-pi.sh`**
+- [x] **Step 1: Write `scripts/migrate-droplet-to-pi.sh`**
   Script that runs `pg_dump -U farm -d smartfarm --clean --if-exists` over SSH from the DigitalOcean Droplet and pipes it directly into the Raspberry Pi 5's `timescaledb` container so zero telemetry collected over Saturday/Sunday is lost on Monday.
 
-- [ ] **Step 2: Run full Docker Compose stack locally and test end-to-end with `simulate-esp32.ts`**
+- [x] **Step 2: Run full Docker Compose stack locally and test end-to-end with `simulate-esp32.ts`**
   Run: `docker compose up -d --build && npx tsx scripts/simulate-esp32.ts --once && curl -s http://localhost/api/overview`
   Expected: HTTP 200 JSON from `/api/overview` containing live `telemetry` (`t_avg`, `h_avg`, `vpd_kpa`, `dew_point_c`, `mold_risk`), `water` (`remaining_percent`), `activeBatch`, and `actuators`.
 
-- [ ] **Step 3: Update `docs/smart-farm-summary.md` Section 8 (ความคืบหน้า) & Section 11 (เอกสารที่เกี่ยวข้อง)**
+- [x] **Step 3: Update `docs/smart-farm-summary.md` Section 8 (ความคืบหน้า) & Section 11 (เอกสารที่เกี่ยวข้อง)**
   Link this implementation plan and add the 4 December 2026 (13:30) presentation countdown schedule.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
   ```bash
   git add scripts/migrate-droplet-to-pi.sh docs/smart-farm-summary.md
   git commit -m "chore(ops): add Droplet-to-Pi migration script and link implementation plan in summary"
