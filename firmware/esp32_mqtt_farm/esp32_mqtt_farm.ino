@@ -12,15 +12,15 @@
 #include <math.h>
 
 // ===================== 1) Wi-Fi & MQTT Configuration =====================
-const char* WIFI_SSID     = "YOUR_WIFI_SSID";
-const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
+const char* WIFI_SSID     = "U205";
+const char* WIFI_PASSWORD = "92807900";
 
 // Weekend: DigitalOcean Droplet (139.59.100.44)
 // Monday : Switch to Raspberry Pi 5 LAN / Tailscale IP in lab
 const char* MQTT_HOST     = "139.59.100.44";
 const uint16_t MQTT_PORT  = 1883;
 const char* MQTT_USER     = "farm_device";
-const char* MQTT_PASSWORD = "CHANGE_ME_STRONG_MQTT_PASSWORD";
+const char* MQTT_PASSWORD = "130548";
 const char* SHELF_ID      = "shelf-1";
 
 // MQTT Topics
@@ -36,10 +36,11 @@ const char* TOPIC_STATE     = "farm/shelf-1/state";
 #define WATER_PIN     23    // XKC-Y25-V (HIGH = water present, LOW = empty)
 #define WATER_PRESENT HIGH
 
-const unsigned long PUMP_DEFAULT_MS       = 10000UL;   // 10s default pulse
-const unsigned long PUMP_MAX_MS           = 30000UL;   // 30s hard ceiling
-const unsigned long TELEMETRY_INTERVAL_MS = 60000UL;   // 1 min telemetry
-const unsigned long DHT_POLL_GAP_MS       = 3000UL;    // >= 3s between DHT reads
+const unsigned long PUMP_DEFAULT_MS         = 10000UL;   // 10s default pulse
+const unsigned long PUMP_MAX_MS             = 30000UL;   // 30s hard ceiling
+const unsigned long TELEMETRY_INTERVAL_MS   = 2000UL;    // 2s real-time MQTT telemetry
+const unsigned long OFFLINE_LOG_INTERVAL_MS = 60000UL;   // 60s LittleFS offline buffer throttle
+const unsigned long DHT_POLL_GAP_MS         = 1250UL;    // 1.25s alternating -> 2.5s per DHT22 (>= 2s min)
 const unsigned long MQTT_RECONNECT_MS     = 5000UL;
 const unsigned long WIFI_RECONNECT_MS     = 10000UL;
 const unsigned long OFFLINE_FALLBACK_MS   = 180000UL;  // 3 min offline -> local fallback
@@ -119,6 +120,7 @@ String lastStateSource = "boot";
 
 unsigned long lastDhtPollMs = 0;
 unsigned long lastTelemetryMs = 0;
+unsigned long lastOfflineLogMs = 0;
 unsigned long lastMqttAttemptMs = 0;
 unsigned long lastWifiAttemptMs = 0;
 unsigned long lastMonitorMs = 0;
@@ -635,7 +637,8 @@ void loop() {
     buildTelemetryJson(payload);
     if (mqtt.connected()) {
       mqtt.publish(TOPIC_TELEMETRY, payload.c_str(), false);
-    } else {
+    } else if (millis() - lastOfflineLogMs >= OFFLINE_LOG_INTERVAL_MS) {
+      lastOfflineLogMs = millis();
       appendOfflineTelemetry(payload);
     }
   }

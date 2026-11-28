@@ -5,6 +5,8 @@ import {
   estimateWaterRemainingPercent,
   evaluateMoldRisk,
   mergeDualDht,
+  shouldPersistTelemetry,
+  updateHighHumidityStreakMinutes,
 } from './agronomic.js';
 import { evaluateAutomationTick } from './automationEngine.js';
 import { config } from './config.js';
@@ -16,6 +18,7 @@ import {
   recordActuatorEvent,
   recordTelemetry,
   setEsp32Status,
+  setLiveTelemetry,
   updateSystemActuators,
 } from './db.js';
 import { broadcastWs } from './routes/ws.js';
@@ -30,6 +33,12 @@ import type {
 let client: MqttClient | null = null;
 let fanHysteresisLatched = false;
 let lastWateredSlotKey: string | null = null;
+let lastDbPersistAtMs: number | null = null;
+let lastSampleAtMs: number | null = null;
+let liveStreakMinutes: number | null = null;
+let prevWaterPresent: boolean | null = null;
+let prevMoldRisk: string | null = null;
+let prevDegraded: string | null = null;
 
 const TOPIC_TELEMETRY = `farm/${config.shelfId}/telemetry`;
 const TOPIC_ACTUATORS = `farm/${config.shelfId}/actuators`;
@@ -59,6 +68,8 @@ export function publishStageConfig(stage: PlantStageConfig | null): void {
 }
 
 async function handleTelemetry(raw: string): Promise<void> {
+  const nowMs = Date.now();
+  const recordedAtIso = new Date(nowMs).toISOString();
   const msg = JSON.parse(raw) as IncomingTelemetryPayload;
   const t1 = msg.dht1_ok && msg.t1 !== null ? Number(msg.t1) : null;
   const h1 = msg.dht1_ok && msg.h1 !== null ? Number(msg.h1) : null;
@@ -72,14 +83,15 @@ async function handleTelemetry(raw: string): Promise<void> {
 
   let vpdKpa: number | null = null;
   let dewPointC: number | null = null;
-  let streakMin = sys.highHumidityStreakMinutes;
+  let streakMin = liveStreakMinutes ?? sys.highHumidityStreakMinutes;
   let moldRisk: 'low' | 'medium' | 'high' = 'low';
   let inOptimalRange: boolean | null = null;
 
   if (merged.tAvg !== null && merged.hAvg !== null) {
     vpdKpa = calculateVpdKpa(merged.tAvg, merged.hAvg);
     dewPointC = calculateDewPointC(merged.tAvg, merged.hAvg);
-    streakMin = merged.hAvg > 80 && merged.tAvg > 28 ? streakMin + 1 : 0;
+    const isHigh = merged.hAvg > 80 && merged.tAvg > 28;
+    streakMin = updateHighHumidityStreakMinutes(isHigh, streakMin, lastSampleAtMs, nowMs);
     moldRisk = evaluateMoldRisk(merged.tAvg, merged.hAvg, streakMin);
 
     if (active.stage) {
@@ -90,9 +102,12 @@ async function handleTelemetry(raw: string): Promise<void> {
         merged.hAvg <= active.stage.rhMaxPct;
     }
   }
+  liveStreakMinutes = streakMin;
+  lastSampleAtMs = nowMs;
 
-  await recordTelemetry({
-    batchId,
+  const waterPresent = Boolean(msg.water_present);
+  setLiveTelemetry({
+    recordedAt: recordedAtIso,
     t1,
     h1,
     dht1Ok: msg.dht1_ok,
@@ -104,12 +119,42 @@ async function handleTelemetry(raw: string): Promise<void> {
     vpdKpa,
     dewPointC,
     moldRisk,
-    waterPresent: Boolean(msg.water_present),
     inOptimalRange,
-    highHumidityStreakMinutes: streakMin,
+    waterPresent,
     uptimeS: Number(msg.uptime_s || 0),
-    hasSensorError: merged.degradedSensor !== null,
   });
+
+  const forcePersist =
+    (prevWaterPresent !== null && prevWaterPresent !== waterPresent) ||
+    (moldRisk === 'high' && prevMoldRisk !== 'high') ||
+    merged.degradedSensor !== prevDegraded;
+
+  prevWaterPresent = waterPresent;
+  prevMoldRisk = moldRisk;
+  prevDegraded = merged.degradedSensor;
+
+  if (shouldPersistTelemetry(nowMs, lastDbPersistAtMs, 60000, forcePersist)) {
+    lastDbPersistAtMs = nowMs;
+    await recordTelemetry({
+      batchId,
+      t1,
+      h1,
+      dht1Ok: msg.dht1_ok,
+      t2,
+      h2,
+      dht2Ok: msg.dht2_ok,
+      tAvg: merged.tAvg,
+      hAvg: merged.hAvg,
+      vpdKpa,
+      dewPointC,
+      moldRisk,
+      waterPresent,
+      inOptimalRange,
+      highHumidityStreakMinutes: Math.round(streakMin),
+      uptimeS: Number(msg.uptime_s || 0),
+      hasSensorError: merged.degradedSensor !== null,
+    });
+  }
 
   // Alerts: sensor degraded / divergence / mold risk / water level
   if (merged.degradedSensor) {

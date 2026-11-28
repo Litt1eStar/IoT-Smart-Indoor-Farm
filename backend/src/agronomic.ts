@@ -92,3 +92,31 @@ export function estimateWaterRemainingPercent(
   const status = remainingPercent <= 20 ? 'nearly_empty' : 'ok';
   return { remainingPercent, status };
 }
+
+/**
+ * Throttles TimescaleDB telemetry inserts to once per intervalMs unless forced by an alert/state change.
+ */
+export function shouldPersistTelemetry(
+  nowMs: number,
+  lastPersistedAtMs: number | null,
+  intervalMs = 60000,
+  forcePersist = false
+): boolean {
+  if (forcePersist || lastPersistedAtMs === null) return true;
+  return nowMs - lastPersistedAtMs >= intervalMs;
+}
+
+/**
+ * Accumulates real wall-clock minutes of high temp+humidity regardless of telemetry interval (e.g. 2s vs 60s).
+ */
+export function updateHighHumidityStreakMinutes(
+  isHighTempAndHumidity: boolean,
+  prevStreakMinutes: number,
+  prevSampleAtMs: number | null,
+  nowMs: number
+): number {
+  if (!isHighTempAndHumidity) return 0;
+  if (prevSampleAtMs === null) return prevStreakMinutes;
+  const elapsedMinutes = Math.max(0, nowMs - prevSampleAtMs) / 60000;
+  return prevStreakMinutes + elapsedMinutes;
+}

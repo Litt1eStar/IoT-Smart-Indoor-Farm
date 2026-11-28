@@ -5,6 +5,8 @@ import {
   estimateWaterRemainingPercent,
   evaluateMoldRisk,
   mergeDualDht,
+  shouldPersistTelemetry,
+  updateHighHumidityStreakMinutes,
 } from '../src/agronomic.js';
 
 describe('Agronomic Calculations', () => {
@@ -52,5 +54,30 @@ describe('Agronomic Calculations', () => {
       remainingPercent: 80,
       status: 'ok',
     });
+  });
+
+  it('throttles TimescaleDB persistence to 60s unless forced by state/alert change', () => {
+    const t0 = 1_700_000_000_000;
+    expect(shouldPersistTelemetry(t0, null, 60000, false)).toBe(true);
+    expect(shouldPersistTelemetry(t0 + 2000, t0, 60000, false)).toBe(false);
+    expect(shouldPersistTelemetry(t0 + 30000, t0, 60000, false)).toBe(false);
+    expect(shouldPersistTelemetry(t0 + 2000, t0, 60000, true)).toBe(true);
+    expect(shouldPersistTelemetry(t0 + 60000, t0, 60000, false)).toBe(true);
+  });
+
+  it('tracks high-humidity mold streak by real wall-clock minutes across 2s ticks', () => {
+    let streak = 0;
+    let prevMs: number | null = null;
+    const startMs = 1_700_000_000_000;
+
+    for (let i = 0; i <= 30; i++) {
+      const nowMs = startMs + i * 2000;
+      streak = updateHighHumidityStreakMinutes(true, streak, prevMs, nowMs);
+      prevMs = nowMs;
+    }
+    expect(streak).toBeCloseTo(1.0, 2);
+
+    streak = updateHighHumidityStreakMinutes(false, streak, prevMs, startMs + 62000);
+    expect(streak).toBe(0);
   });
 });

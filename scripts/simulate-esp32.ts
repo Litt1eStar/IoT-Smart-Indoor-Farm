@@ -28,7 +28,7 @@ const args = process.argv.slice(2);
 const runOnce = args.includes('--once');
 const modeArg = args.find((a) => a.startsWith('--mode='))?.split('=')[1] as SimMode | undefined;
 const intervalArg = args.find((a) => a.startsWith('--interval-ms='))?.split('=')[1];
-const intervalMs = intervalArg ? Math.max(500, Number(intervalArg)) : 60000;
+const intervalMs = intervalArg ? Math.max(500, Number(intervalArg)) : 2000;
 
 const SHELF_ID = process.env.SHELF_ID || 'shelf-1';
 const MQTT_HOST = process.env.MQTT_HOST || '127.0.0.1';

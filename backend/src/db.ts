@@ -17,6 +17,34 @@ export const pool = new Pool({
   max: 10,
 });
 
+export interface LiveTelemetrySnapshot {
+  recordedAt: string;
+  t1: number | null;
+  h1: number | null;
+  dht1Ok: boolean;
+  t2: number | null;
+  h2: number | null;
+  dht2Ok: boolean;
+  tAvg: number | null;
+  hAvg: number | null;
+  vpdKpa: number | null;
+  dewPointC: number | null;
+  moldRisk: MoldRiskLevel;
+  inOptimalRange: boolean | null;
+  waterPresent: boolean;
+  uptimeS: number;
+}
+
+let liveTelemetry: LiveTelemetrySnapshot | null = null;
+
+export function setLiveTelemetry(snapshot: LiveTelemetrySnapshot): void {
+  liveTelemetry = snapshot;
+}
+
+export function getLiveTelemetry(): LiveTelemetrySnapshot | null {
+  return liveTelemetry;
+}
+
 function mapStageRow(row: any): PlantStageConfig {
   return {
     stageOrder: Number(row.stage_order),
@@ -124,37 +152,60 @@ export async function getOverviewData() {
     ),
   ]);
 
-  const water = estimateWaterRemainingPercent(sys.tankCapacityMl, sys.waterUsedMl, sys.waterPresent);
-  const latest = latestTelRes.rows[0] || null;
+  const dbLatest = latestTelRes.rows[0] || null;
+  const useLive =
+    liveTelemetry !== null &&
+    (!dbLatest || new Date(liveTelemetry.recordedAt).getTime() >= new Date(dbLatest.recorded_at).getTime());
+
+  const waterPresent = useLive ? liveTelemetry!.waterPresent : sys.waterPresent;
+  const water = estimateWaterRemainingPercent(sys.tankCapacityMl, sys.waterUsedMl, waterPresent);
+
+  const telemetry = useLive
+    ? {
+        recordedAt: liveTelemetry!.recordedAt,
+        t1: liveTelemetry!.t1,
+        h1: liveTelemetry!.h1,
+        dht1Ok: liveTelemetry!.dht1Ok,
+        t2: liveTelemetry!.t2,
+        h2: liveTelemetry!.h2,
+        dht2Ok: liveTelemetry!.dht2Ok,
+        tAvg: liveTelemetry!.tAvg,
+        hAvg: liveTelemetry!.hAvg,
+        vpdKpa: liveTelemetry!.vpdKpa,
+        dewPointC: liveTelemetry!.dewPointC,
+        moldRisk: liveTelemetry!.moldRisk,
+        inOptimalRange: liveTelemetry!.inOptimalRange,
+      }
+    : dbLatest
+    ? {
+        recordedAt: dbLatest.recorded_at,
+        t1: dbLatest.t1 !== null ? Number(dbLatest.t1) : null,
+        h1: dbLatest.h1 !== null ? Number(dbLatest.h1) : null,
+        dht1Ok: Boolean(dbLatest.dht1_ok),
+        t2: dbLatest.t2 !== null ? Number(dbLatest.t2) : null,
+        h2: dbLatest.h2 !== null ? Number(dbLatest.h2) : null,
+        dht2Ok: Boolean(dbLatest.dht2_ok),
+        tAvg: dbLatest.t_avg !== null ? Number(dbLatest.t_avg) : null,
+        hAvg: dbLatest.h_avg !== null ? Number(dbLatest.h_avg) : null,
+        vpdKpa: dbLatest.vpd_kpa !== null ? Number(dbLatest.vpd_kpa) : null,
+        dewPointC: dbLatest.dew_point_c !== null ? Number(dbLatest.dew_point_c) : null,
+        moldRisk: dbLatest.mold_risk,
+        inOptimalRange: dbLatest.in_optimal_range,
+      }
+    : null;
 
   return {
     shelfId: config.shelfId,
-    telemetry: latest
-      ? {
-          recordedAt: latest.recorded_at,
-          t1: latest.t1 !== null ? Number(latest.t1) : null,
-          h1: latest.h1 !== null ? Number(latest.h1) : null,
-          dht1Ok: Boolean(latest.dht1_ok),
-          t2: latest.t2 !== null ? Number(latest.t2) : null,
-          h2: latest.h2 !== null ? Number(latest.h2) : null,
-          dht2Ok: Boolean(latest.dht2_ok),
-          tAvg: latest.t_avg !== null ? Number(latest.t_avg) : null,
-          hAvg: latest.h_avg !== null ? Number(latest.h_avg) : null,
-          vpdKpa: latest.vpd_kpa !== null ? Number(latest.vpd_kpa) : null,
-          dewPointC: latest.dew_point_c !== null ? Number(latest.dew_point_c) : null,
-          moldRisk: latest.mold_risk,
-          inOptimalRange: latest.in_optimal_range,
-        }
-      : null,
+    telemetry,
     water: {
       ...water,
-      waterPresent: sys.waterPresent,
+      waterPresent,
       tankCapacityMl: sys.tankCapacityMl,
       waterUsedMl: sys.waterUsedMl,
     },
     actuators: {
       esp32Online: sys.esp32Online,
-      lastSeenAt: sys.lastSeenAt,
+      lastSeenAt: useLive ? liveTelemetry!.recordedAt : sys.lastSeenAt,
       pump1: sys.pump1On,
       pump2: sys.pump2On,
       fan1: sys.fan1On,

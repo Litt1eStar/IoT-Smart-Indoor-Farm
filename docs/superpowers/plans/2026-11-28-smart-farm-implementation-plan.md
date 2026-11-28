@@ -59,7 +59,7 @@
   - `LIGHT_PIN = 21` (1-ch Mechanical Relay, Grow Lights, Active `LOW`)
 - **Pump Safety:** Hard maximum runtime per command `PUMP_MAX_MS = 30000` (default pulse `10000` ms). Pumps must refuse to start or stop immediately if `digitalRead(WATER_PIN) != HIGH`.
 - **MQTT Topics:**
-  - `farm/shelf-1/telemetry` (ESP32 → Broker, every 60s, JSON)
+  - `farm/shelf-1/telemetry` (ESP32 → Broker, every 2s live via WebSocket, persisted to TimescaleDB every 60s, JSON)
   - `farm/shelf-1/actuators` (Server → ESP32, JSON with optional `duration_ms` and `source: "manual" | "auto"`)
   - `farm/shelf-1/config` (Server → ESP32, Retained JSON with current stage rules persisted to LittleFS)
   - `farm/shelf-1/status` (ESP32 LWT + Birth, Retained `"online"` or `"offline"`)

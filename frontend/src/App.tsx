@@ -74,7 +74,82 @@ export function App() {
           reconnectTimer = window.setTimeout(connect, 3000);
         }
       };
-      ws.onmessage = () => {
+      ws.onmessage = (ev) => {
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === 'telemetry' && msg.data) {
+            setOverview((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    telemetry: {
+                      recordedAt: msg.data.recordedAt,
+                      t1: msg.data.t1,
+                      h1: msg.data.h1,
+                      dht1Ok: msg.data.dht1Ok,
+                      t2: msg.data.t2,
+                      h2: msg.data.h2,
+                      dht2Ok: msg.data.dht2Ok,
+                      tAvg: msg.data.tAvg,
+                      hAvg: msg.data.hAvg,
+                      vpdKpa: msg.data.vpdKpa,
+                      dewPointC: msg.data.dewPointC,
+                      moldRisk: msg.data.moldRisk,
+                      inOptimalRange: msg.data.inOptimalRange,
+                    },
+                    water: {
+                      ...prev.water,
+                      waterPresent: msg.data.waterPresent,
+                      remainingPercent: msg.data.waterRemainingPercent,
+                      status: msg.data.waterStatus,
+                    },
+                    actuators: {
+                      ...prev.actuators,
+                      esp32Online: true,
+                      lastSeenAt: msg.data.recordedAt,
+                    },
+                  }
+                : prev
+            );
+            setHealth((prev) =>
+              prev ? { ...prev, esp32Online: true, lastSeenAt: msg.data.recordedAt } : prev
+            );
+            return;
+          }
+          if (msg.type === 'actuator_state' && msg.data) {
+            if (msg.data.revertedToAuto) {
+              loadAll();
+              return;
+            }
+            setOverview((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    water: { ...prev.water, waterPresent: msg.data.waterPresent },
+                    actuators: {
+                      ...prev.actuators,
+                      esp32Online: true,
+                      pump1: msg.data.pump1,
+                      pump2: msg.data.pump2,
+                      fan1: msg.data.fan1,
+                      fan2: msg.data.fan2,
+                      light: msg.data.light,
+                    },
+                  }
+                : prev
+            );
+            return;
+          }
+          if (msg.type === 'device_status' && msg.data) {
+            setOverview((prev) =>
+              prev ? { ...prev, actuators: { ...prev.actuators, esp32Online: msg.data.online } } : prev
+            );
+            if (!msg.data.online) loadAll();
+            return;
+          }
+        } catch {
+          // Fallback to full refresh if payload is malformed
+        }
         loadAll();
       };
     };
