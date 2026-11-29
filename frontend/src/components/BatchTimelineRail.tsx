@@ -220,7 +220,10 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
                     <span className="flex items-center gap-2">
                       {stateChip(seg)}
                       <span className="text-xs text-muted">
-                        <span className="measured">{s.durationHours}</span> ชม.
+                        <span className="measured">
+                          {seg.state === 'active' ? s.durationHours + batch.stageExtendedHours : s.durationHours}
+                        </span>{' '}
+                        ชม.
                       </span>
                     </span>
                   </span>

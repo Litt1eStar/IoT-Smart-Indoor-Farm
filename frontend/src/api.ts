@@ -61,10 +61,15 @@ export const api = {
   markAlertRead: (id: number) => requestJson(`/api/alerts/${id}/read`, { method: 'POST' }),
   markAllAlertsRead: () => requestJson('/api/alerts/read-all', { method: 'POST' }),
 
-  createBatch: (profileId: string, seedWeightG: number) =>
+  createBatch: (profileId: string, seedWeightG: number, soakHours?: number) =>
     requestJson('/api/batches', {
       method: 'POST',
-      body: JSON.stringify({ profileId, seedWeightG }),
+      body: JSON.stringify({ profileId, seedWeightG, soakHours }),
+    }),
+  setSoakHours: (batchId: number, hours: number) =>
+    requestJson(`/api/batches/${batchId}/soak-hours`, {
+      method: 'POST',
+      body: JSON.stringify({ hours }),
     }),
   confirmBatchStage: (batchId: number) =>
     requestJson(`/api/batches/${batchId}/confirm-stage`, { method: 'POST' }),

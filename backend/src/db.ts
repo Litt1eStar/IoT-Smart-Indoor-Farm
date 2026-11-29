@@ -1,4 +1,5 @@
 import pg from 'pg';
+import { SOAK_STAGE_KEY, soakExtensionHours } from './batchRules.js';
 import { evaluateBinaryWaterStatus } from './agronomic.js';
 import { config } from './config.js';
 import { sendLineAlert } from './lineNotifier.js';
@@ -599,25 +600,75 @@ export async function getHealthStats() {
   };
 }
 
-export async function createBatch(profileId: string, seedWeightG: number) {
+export async function createBatch(profileId: string, seedWeightG: number, soakHours?: number) {
   const numRes = await pool.query(
     `SELECT COALESCE(MAX(batch_number), 0) + 1 AS next_num FROM batches WHERE shelf_id = $1`,
     [config.shelfId]
   );
   const nextNum = Number(numRes.rows[0].next_num);
+
+  // a chosen soak length lengthens stage 1 through stage_extended_hours
+  let extendedHours = 0;
+  if (soakHours !== undefined) {
+    const s1 = await pool.query(
+      `SELECT stage_key, duration_hours FROM plant_stages WHERE profile_id = $1 AND stage_order = 1`,
+      [profileId]
+    );
+    if (s1.rows[0]?.stage_key === SOAK_STAGE_KEY) {
+      extendedHours = soakExtensionHours(soakHours, Number(s1.rows[0].duration_hours));
+    }
+  }
+
   const ins = await pool.query(
-    `INSERT INTO batches (shelf_id, profile_id, batch_number, status, current_stage_order, seed_weight_g)
-     VALUES ($1, $2, $3, 'active', 1, $4)
+    `INSERT INTO batches (shelf_id, profile_id, batch_number, status, current_stage_order, seed_weight_g, stage_extended_hours)
+     VALUES ($1, $2, $3, 'active', 1, $4, $5)
      RETURNING *`,
-    [config.shelfId, profileId, nextNum, seedWeightG]
+    [config.shelfId, profileId, nextNum, seedWeightG, extendedHours]
   );
   const batch = ins.rows[0];
   await pool.query(
     `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
      VALUES ($1, 1, 'started', 'user', $2)`,
-    [batch.id, `เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม`]
+    [
+      batch.id,
+      soakHours !== undefined
+        ? `เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม แช่เมล็ด ${soakHours} ชั่วโมง`
+        : `เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม`,
+    ]
   );
   return batch;
+}
+
+/**
+ * Change how long the active batch soaks. Only while the batch is still in the
+ * soak stage; returns null when there is no active batch, or 'not_soaking'.
+ */
+export async function setSoakHours(batchId: number, soakHours: number) {
+  const res = await pool.query(
+    `SELECT b.id, b.current_stage_order, s.stage_key, s.duration_hours
+     FROM batches b
+     JOIN plant_stages s ON s.profile_id = b.profile_id AND s.stage_order = b.current_stage_order
+     WHERE b.id = $1 AND b.status = 'active'`,
+    [batchId]
+  );
+  if (res.rows.length === 0) return null;
+  const row = res.rows[0];
+  if (row.stage_key !== SOAK_STAGE_KEY) return 'not_soaking' as const;
+
+  const extendedHours = soakExtensionHours(soakHours, Number(row.duration_hours));
+  // a new length re-arms the overdue reminder for the new end time; logged as an
+  // 'extended' action, the one batch_stage_logs already allows for a stage-length change
+  const upd = await pool.query(
+    `UPDATE batches SET stage_extended_hours = $2, last_reminder_sent_at = NULL
+     WHERE id = $1 AND status = 'active' RETURNING *`,
+    [batchId, extendedHours]
+  );
+  await pool.query(
+    `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+     VALUES ($1, $2, 'extended', 'user', $3)`,
+    [batchId, Number(row.current_stage_order), `ตั้งเวลาแช่เมล็ด ${soakHours} ชั่วโมง`]
+  );
+  return upd.rows[0];
 }
 
 export async function advanceBatchStage(

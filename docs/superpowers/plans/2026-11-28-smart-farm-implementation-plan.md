@@ -389,6 +389,31 @@ IoT-Final/
 
 ---
 
+### Task 4c: Configurable Soak Time & Uncapped Seed Weight
+
+**Why:** The soak length depends on the seed lot and the day; the operator needs to set stage 1 between 8 and 24 hours instead of the fixed 8 h recipe, and the start form's 20–500 g seed-weight limits blocked larger trays.
+
+**Files:**
+- Create: `backend/src/batchRules.ts` (`SOAK_MIN_HOURS = 8`, `SOAK_MAX_HOURS = 24`, `parseSoakHours`, `soakExtensionHours`), `backend/tests/batchRules.test.ts`
+- Modify: `backend/src/db.ts` (`createBatch(profileId, seedWeightG, soakHours?)`, `setSoakHours`), `backend/src/routes/api.ts` (`POST /api/batches` accepts `soakHours`; new `POST /api/batches/:id/soak-hours`)
+- Modify: `frontend/src/api.ts`, `frontend/src/types.ts`, `frontend/src/components/LiveOverview.tsx`, `BatchStepper.tsx`, `BatchTimelineRail.tsx`
+
+**Design:** the chosen soak is stored as `batches.stage_extended_hours = soak − duration_hours` (no schema change), so the stage timer, overdue reminder and program grid read it unchanged. Changing it resets `last_reminder_sent_at`, is allowed only while the current stage key is `soak` (409 otherwise), and is logged as an `extended` stage-log action (the values the schema's CHECK allows).
+
+- [x] **Step 1: Backend rules, routes and unit tests**
+  Verify: `cd backend && npx tsc --noEmit && npx vitest run` → 18 tests pass (6 new).
+- [x] **Step 2: Frontend start form (soak 8–24 h, seed weight > 0 with no upper limit) and stage 1 soak control on the batch tab**
+  Verify: `cd frontend && npm run build`; Hallmark `sloplint --scope app --kept` 0 FAIL.
+- [x] **Step 3: End-to-end against a throwaway database**
+  A second backend on port 3099 with `DATABASE_URL=…/smartfarm_soaktest` (schema + seed loaded) and MQTT pointed at a closed port: soak 7 / 25 / "abc" → 400; create 1250.5 g + 12 h → stage 1 target 12 h; set 20 h then 8 h → target follows; unknown batch → 404; after confirm-stage → 409; create without `soakHours` → 8 h. UI driven through Playwright against the same backend. Test database dropped afterwards; the real batch untouched.
+- [x] **Step 4: Commit**
+  ```bash
+  git add backend/ frontend/ docs/
+  git commit -m "feat(batch): configurable 8-24 h soak time and uncapped seed weight"
+  ```
+
+---
+
 ### Task 5: End-to-End Integration & Droplet-to-Pi Migration Script
 
 **Files:**

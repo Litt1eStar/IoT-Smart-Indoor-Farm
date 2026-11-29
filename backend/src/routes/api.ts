@@ -1,9 +1,11 @@
 import type { FastifyInstance } from 'fastify';
+import { parseSoakHours, SOAK_MAX_HOURS, SOAK_MIN_HOURS } from '../batchRules.js';
 import { evaluateStageConflict } from '../automationEngine.js';
 import { config } from '../config.js';
 import {
   advanceBatchStage,
   createBatch,
+  setSoakHours,
   getActiveBatchAndStage,
   getBatchesWithStats,
   getHealthStats,
@@ -122,7 +124,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     return getBatchesWithStats();
   });
 
-  app.post<{ Body: { profileId?: string; seedWeightG: number } }>(
+  app.post<{ Body: { profileId?: string; seedWeightG: number; soakHours?: number } }>(
     '/api/batches',
     async (req, reply) => {
       const profileId = req.body?.profileId || 'sunflower-microgreen';
@@ -130,8 +132,16 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
       if (!Number.isFinite(seedWeightG) || seedWeightG <= 0) {
         return reply.status(400).send({ error: 'seedWeightG must be > 0' });
       }
+      const rawSoak = req.body?.soakHours;
+      const soakGiven = rawSoak !== undefined && rawSoak !== null;
+      const soakHours = soakGiven ? parseSoakHours(rawSoak) : null;
+      if (soakGiven && soakHours === null) {
+        return reply
+          .status(400)
+          .send({ error: `soakHours must be between ${SOAK_MIN_HOURS} and ${SOAK_MAX_HOURS}` });
+      }
       try {
-        const batch = await createBatch(profileId, seedWeightG);
+        const batch = await createBatch(profileId, seedWeightG, soakHours ?? undefined);
         const active = await getActiveBatchAndStage();
         if (active.stage) publishStageConfig(active.stage);
         broadcastWs('batch_updated', { batchId: batch.id, action: 'created' });
@@ -142,6 +152,26 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
         }
         throw err;
       }
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { hours?: number } }>(
+    '/api/batches/:id/soak-hours',
+    async (req, reply) => {
+      const soakHours = parseSoakHours(req.body?.hours);
+      if (soakHours === null) {
+        return reply
+          .status(400)
+          .send({ error: `hours must be between ${SOAK_MIN_HOURS} and ${SOAK_MAX_HOURS}` });
+      }
+      const id = Number(req.params.id);
+      const batch = await setSoakHours(id, soakHours);
+      if (batch === null) return reply.status(404).send({ error: 'Active batch not found' });
+      if (batch === 'not_soaking') {
+        return reply.status(409).send({ error: 'ตั้งเวลาแช่เมล็ดได้เฉพาะระหว่างขั้นตอนแช่เมล็ด' });
+      }
+      broadcastWs('batch_updated', { batchId: id, action: 'soak_set' });
+      return batch;
     }
   );
 

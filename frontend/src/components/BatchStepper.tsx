@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { SOAK_MAX_HOURS, SOAK_MIN_HOURS, SOAK_STAGE_KEY } from '../types';
 import type { BatchNote, BatchStageLog, OverviewResponse } from '../types';
 
 interface Props {
@@ -31,6 +32,15 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
   const [cancelReason, setCancelReason] = useState('');
   const [showCancel, setShowCancel] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
+  const soakTarget = batch?.currentStage
+    ? batch.currentStage.durationHours + batch.stageExtendedHours
+    : SOAK_MIN_HOURS;
+  const [soakInput, setSoakInput] = useState(String(soakTarget));
+
+  // follow the stored value when it changes elsewhere (another tab, the start form)
+  useEffect(() => {
+    setSoakInput(String(soakTarget));
+  }, [soakTarget]);
 
   if (!batch) {
     return (
@@ -67,6 +77,26 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
     setErrMsg(null);
     try {
       await api.extendBatchStage(batch.id, hours, earlyHarvest);
+      await onRefresh();
+    } catch (e: any) {
+      setErrMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetSoak(e: React.FormEvent) {
+    e.preventDefault();
+    if (!batch) return;
+    const hours = Number(soakInput);
+    if (!Number.isFinite(hours) || hours < SOAK_MIN_HOURS || hours > SOAK_MAX_HOURS) {
+      setErrMsg(`กรุณากรอกเวลาแช่เมล็ด ${SOAK_MIN_HOURS} ถึง ${SOAK_MAX_HOURS} ชั่วโมง`);
+      return;
+    }
+    setBusy(true);
+    setErrMsg(null);
+    try {
+      await api.setSoakHours(batch.id, hours);
       await onRefresh();
     } catch (e: any) {
       setErrMsg(e.message);
@@ -309,6 +339,12 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                     <span className="measured">{s.rhMaxPct}</span>%
                     <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
                     แสง <span className="measured">{s.lightHoursPerDay}</span> ชม.
+                    {active && s.stageKey === SOAK_STAGE_KEY && (
+                      <>
+                        <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+                        แช่ <span className="measured">{targetHours}</span> ชม.
+                      </>
+                    )}
                     {completedLog && (
                       <>
                         <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
@@ -341,6 +377,41 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                             />
                           </div>
                         </div>
+                      )}
+
+                      {curStage.stageKey === SOAK_STAGE_KEY && (
+                        <form
+                          onSubmit={handleSetSoak}
+                          className="flex flex-wrap items-end justify-between gap-3 rounded-pill border border-rule px-3 py-3"
+                        >
+                          <label className="block">
+                            <span className="label mb-1.5 block">
+                              เวลาแช่เมล็ด ({SOAK_MIN_HOURS} ถึง {SOAK_MAX_HOURS} ชม.)
+                            </span>
+                            <span className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                name="soakHours"
+                                inputMode="decimal"
+                                min={SOAK_MIN_HOURS}
+                                max={SOAK_MAX_HOURS}
+                                step={0.5}
+                                required
+                                value={soakInput}
+                                onChange={(e) => setSoakInput(e.target.value)}
+                                className="measured h-9 w-24 rounded-pill px-3 text-sm"
+                              />
+                              <span className="text-sm text-muted">ชั่วโมง</span>
+                            </span>
+                          </label>
+                          <button
+                            type="submit"
+                            disabled={busy || Number(soakInput) === soakTarget}
+                            className="btn btn-sm"
+                          >
+                            บันทึกเวลาแช่
+                          </button>
+                        </form>
                       )}
 
                       {curStage.stageType === 'human' && !isLastStage && (

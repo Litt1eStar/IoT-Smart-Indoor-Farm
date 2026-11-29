@@ -106,6 +106,11 @@ export interface OverviewResponse {
   unreadAlerts: AlertItem[];
 }
 
+/** Stage 1 soak length a person may choose, in hours (the backend enforces the same range). */
+export const SOAK_STAGE_KEY = 'soak';
+export const SOAK_MIN_HOURS = 8;
+export const SOAK_MAX_HOURS = 24;
+
 /** About five minutes of the 2 s stream. */
 export const TRACE_MAX_POINTS = 150;
 

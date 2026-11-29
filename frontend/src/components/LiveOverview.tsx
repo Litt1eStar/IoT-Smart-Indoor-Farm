@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { api } from '../api';
-import { TRACE_MAX_POINTS } from '../types';
+import { SOAK_MAX_HOURS, SOAK_MIN_HOURS, TRACE_MAX_POINTS } from '../types';
 import type { BatchStageLog, OverviewResponse, PlantProfile, TracePoint } from '../types';
 import { BatchTimelineRail } from './BatchTimelineRail';
 
@@ -152,6 +152,7 @@ function Reading({
 
 export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, onGoToBatchTab, controls }: Props) {
   const [seedWeightG, setSeedWeightG] = useState('140');
+  const [soakHours, setSoakHours] = useState(String(SOAK_MIN_HOURS));
   const [startingBatch, setStartingBatch] = useState(false);
   const [refilling, setRefilling] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -172,9 +173,14 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
       setErrMsg('กรุณากรอกน้ำหนักเมล็ดแห้งเริ่มต้น (กรัม) ให้ถูกต้อง');
       return;
     }
+    const soak = Number(soakHours);
+    if (!Number.isFinite(soak) || soak < SOAK_MIN_HOURS || soak > SOAK_MAX_HOURS) {
+      setErrMsg(`กรุณากรอกเวลาแช่เมล็ด ${SOAK_MIN_HOURS} ถึง ${SOAK_MAX_HOURS} ชั่วโมง`);
+      return;
+    }
     setStartingBatch(true);
     try {
-      await api.createBatch(profiles[0]?.id || 'sunflower-microgreen', weight);
+      await api.createBatch(profiles[0]?.id || 'sunflower-microgreen', weight, soak);
       await onRefresh();
     } catch (err: any) {
       setErrMsg(err.message);
@@ -387,7 +393,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                 <div className="space-y-1.5">
                   <h2 className="text-xl text-ink">พร้อมเริ่มรอบการปลูกต้นอ่อนทานตะวันใหม่</h2>
                   <p className="text-sm text-muted">
-                    กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
+                    กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) และเวลาแช่เมล็ด เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
                   </p>
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
@@ -396,12 +402,29 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                     <input
                       type="number"
                       name="seedWeightG"
-                      inputMode="numeric"
-                      min={20}
-                      max={500}
-                      step="1"
+                      inputMode="decimal"
+                      min={0}
+                      step="any"
+                      required
                       value={seedWeightG}
                       onChange={(e) => setSeedWeightG(e.target.value)}
+                      className="measured h-10 w-36 rounded-pill px-3 text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="label mb-1.5 block">
+                      เวลาแช่เมล็ด ({SOAK_MIN_HOURS} ถึง {SOAK_MAX_HOURS} ชม.)
+                    </span>
+                    <input
+                      type="number"
+                      name="soakHours"
+                      inputMode="decimal"
+                      min={SOAK_MIN_HOURS}
+                      max={SOAK_MAX_HOURS}
+                      step={0.5}
+                      required
+                      value={soakHours}
+                      onChange={(e) => setSoakHours(e.target.value)}
                       className="measured h-10 w-36 rounded-pill px-3 text-sm"
                     />
                   </label>
