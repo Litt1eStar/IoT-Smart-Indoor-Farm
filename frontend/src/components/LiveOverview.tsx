@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { api } from '../api';
-import { SOAK_MAX_HOURS, SOAK_MIN_HOURS, TRACE_MAX_POINTS } from '../types';
+import {
+  BLACKOUT_DEFAULT_HOURS,
+  BLACKOUT_MAX_HOURS,
+  BLACKOUT_MIN_HOURS,
+  SOAK_MAX_HOURS,
+  SOAK_MIN_HOURS,
+  TRACE_MAX_POINTS,
+} from '../types';
 import type { BatchStageLog, OverviewResponse, PlantProfile, TracePoint } from '../types';
 import { BatchTimelineRail } from './BatchTimelineRail';
 
@@ -153,6 +160,7 @@ function Reading({
 export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, onGoToBatchTab, controls }: Props) {
   const [seedWeightG, setSeedWeightG] = useState('140');
   const [soakHours, setSoakHours] = useState(String(SOAK_MIN_HOURS));
+  const [blackoutHours, setBlackoutHours] = useState(String(BLACKOUT_DEFAULT_HOURS));
   const [startingBatch, setStartingBatch] = useState(false);
   const [refilling, setRefilling] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -178,9 +186,14 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
       setErrMsg(`กรุณากรอกเวลาแช่เมล็ด ${SOAK_MIN_HOURS} ถึง ${SOAK_MAX_HOURS} ชั่วโมง`);
       return;
     }
+    const blackout = Number(blackoutHours);
+    if (!Number.isFinite(blackout) || blackout < BLACKOUT_MIN_HOURS || blackout > BLACKOUT_MAX_HOURS) {
+      setErrMsg(`กรุณากรอกเวลาบ่มมืด ${BLACKOUT_MIN_HOURS} ถึง ${BLACKOUT_MAX_HOURS} ชั่วโมง`);
+      return;
+    }
     setStartingBatch(true);
     try {
-      await api.createBatch(profiles[0]?.id || 'sunflower-microgreen', weight, soak);
+      await api.createBatch(profiles[0]?.id || 'sunflower-microgreen', weight, soak, blackout);
       await onRefresh();
     } catch (err: any) {
       setErrMsg(err.message);
@@ -425,6 +438,23 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                       required
                       value={soakHours}
                       onChange={(e) => setSoakHours(e.target.value)}
+                      className="measured min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:w-36 sm:text-sm"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="label mb-1.5 block">
+                      เวลาบ่มมืด ({BLACKOUT_MIN_HOURS} ถึง {BLACKOUT_MAX_HOURS} ชม.)
+                    </span>
+                    <input
+                      type="number"
+                      name="blackoutHours"
+                      inputMode="decimal"
+                      min={BLACKOUT_MIN_HOURS}
+                      max={BLACKOUT_MAX_HOURS}
+                      step={0.5}
+                      required
+                      value={blackoutHours}
+                      onChange={(e) => setBlackoutHours(e.target.value)}
                       className="measured min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:w-36 sm:text-sm"
                     />
                   </label>

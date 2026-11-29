@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS batches (
     current_stage_order INT NOT NULL DEFAULT 1,
     stage_started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     stage_extended_hours NUMERIC(6,2) NOT NULL DEFAULT 0,
+    planned_blackout_hours NUMERIC(6,2),
     last_reminder_sent_at TIMESTAMPTZ,
     seed_weight_g NUMERIC(7,2) NOT NULL CHECK (seed_weight_g > 0),
     yield_kg NUMERIC(7,3) CHECK (yield_kg IS NULL OR yield_kg >= 0),
@@ -136,6 +137,9 @@ CREATE TABLE IF NOT EXISTS system_state (
     fan2_on BOOLEAN NOT NULL DEFAULT FALSE,
     light_on BOOLEAN NOT NULL DEFAULT FALSE,
     high_humidity_streak_minutes INT NOT NULL DEFAULT 0,
+    line_target_id TEXT,
+    line_last_sent_at TIMESTAMPTZ,
+    line_last_error TEXT,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

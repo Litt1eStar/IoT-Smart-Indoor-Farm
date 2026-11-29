@@ -324,7 +324,7 @@ export function App() {
 
             {tab === 'history' && <BatchComparison batches={batches} loading={loading} />}
 
-            {tab === 'health' && <SystemHealth health={health} loading={loading} />}
+            {tab === 'health' && <SystemHealth health={health} loading={loading} onRefresh={loadAll} />}
           </>
         )}
       </main>

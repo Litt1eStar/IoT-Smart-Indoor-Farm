@@ -1,0 +1,3 @@
+[   15454ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/chunk-SVG7M4VJ.js?v=9482929c:21607
+[   15520ms] [WARNING] WebSocket connection to 'ws://localhost:5199/ws' failed: WebSocket is closed before the connection is established. @ http://localhost:5199/src/App.tsx:163
+[   15736ms] [ERROR] Failed to load resource: the server responded with a status of 404 (Not Found) @ http://localhost:5199/favicon.ico:1

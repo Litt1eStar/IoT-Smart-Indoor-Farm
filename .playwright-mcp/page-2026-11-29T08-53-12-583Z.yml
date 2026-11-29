@@ -1,0 +1,19 @@
+- generic [ref=f2e3]:
+  - link "ข้ามไปยังพื้นที่ควบคุมหลัก" [ref=f2e4] [cursor=pointer]:
+    - /url: "#main-workspace"
+  - banner [ref=f2e8]:
+    - generic [ref=f2e9]:
+      - generic [ref=f2e15]:
+        - heading "Smart Indoor Farm" [level=1] [ref=f2e16]
+        - paragraph [ref=f2e17]: ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ (KMUTT Smart Lab)
+      - generic [ref=f2e18]:
+        - navigation "เมนูหลักแดชบอร์ด" [ref=f2e19]:
+          - button "ภาพรวมและไทม์ไลน์" [ref=f2e20] [cursor=pointer]
+          - button "บันทึกและกราฟเชิงลึก" [ref=f2e21] [cursor=pointer]
+          - button "เปรียบเทียบผลผลิต" [ref=f2e22] [cursor=pointer]
+          - button "สุขภาพอุปกรณ์" [ref=f2e23] [cursor=pointer]
+        - status [ref=f2e24]:
+          - generic [ref=f2e25]: "ESP32: ออฟไลน์"
+          - generic [ref=f2e26]: กำลังต่อใหม่
+  - main [ref=f2e27]:
+    - paragraph [ref=f2e31]: กำลังโหลดข้อมูลระบบ Smart Indoor Farm…

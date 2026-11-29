@@ -21,6 +21,7 @@ import {
   setLiveTelemetry,
   updateSystemActuators,
 } from './db.js';
+import { sendLineAlert } from './lineNotifier.js';
 import { broadcastWs } from './routes/ws.js';
 import type {
   ActuatorCommandPayload,
@@ -37,6 +38,7 @@ let lastDbPersistAtMs: number | null = null;
 let lastSampleAtMs: number | null = null;
 let liveStreakMinutes: number | null = null;
 let prevWaterPresent: boolean | null = null;
+let lastWaterRestoredLineAtMs = 0;
 let prevMoldRisk: string | null = null;
 let prevDegraded: string | null = null;
 
@@ -124,6 +126,7 @@ async function handleTelemetry(raw: string): Promise<void> {
     uptimeS: Number(msg.uptime_s || 0),
   });
 
+  const wasEmpty = prevWaterPresent === false;
   const forcePersist =
     (prevWaterPresent !== null && prevWaterPresent !== waterPresent) ||
     (moldRisk === 'high' && prevMoldRisk !== 'high') ||
@@ -132,6 +135,11 @@ async function handleTelemetry(raw: string): Promise<void> {
   prevWaterPresent = waterPresent;
   prevMoldRisk = moldRisk;
   prevDegraded = merged.degradedSensor;
+
+  if (wasEmpty && waterPresent && nowMs - lastWaterRestoredLineAtMs > 15 * 60 * 1000) {
+    lastWaterRestoredLineAtMs = nowMs;
+    void sendLineAlert('เติมน้ำเข้าถังสำรองแล้ว', 'เซนเซอร์ XKC-Y25-V ตรวจพบน้ำปกติ ปั๊มน้ำพร้อมกลับมาทำงานตามแผน');
+  }
 
   if (shouldPersistTelemetry(nowMs, lastDbPersistAtMs, 60000, forcePersist)) {
     lastDbPersistAtMs = nowMs;
@@ -167,8 +175,8 @@ async function handleTelemetry(raw: string): Promise<void> {
         merged.degradedSensor === 'both'
           ? 'DHT22 ทั้ง 2 ตัวอ่านค่าไม่ได้ กรุณาตรวจสอบสายไฟทันที'
           : `เซนเซอร์ ${merged.degradedSensor.toUpperCase()} อ่านค่าไม่ได้ ระบบสลับใช้ค่าจากอีกตัวอัตโนมัติ`,
-      cooldownMinutes: 30,
-      sendLine: merged.degradedSensor === 'both',
+      cooldownMinutes: 60,
+      sendLine: true,
     });
     if (alert) broadcastWs('alert', alert);
   }
@@ -180,7 +188,8 @@ async function handleTelemetry(raw: string): Promise<void> {
       severity: 'warning',
       title: 'ค่าเซนเซอร์สองจุดต่างกันผิดปกติ',
       message: `DHT1 (${t1}°C/${h1}%) และ DHT2 (${t2}°C/${h2}%) ต่างกันเกินเกณฑ์ ควรตรวจสอบการไหลเวียนอากาศ`,
-      cooldownMinutes: 60,
+      cooldownMinutes: 120,
+      sendLine: true,
     });
     if (alert) broadcastWs('alert', alert);
   }

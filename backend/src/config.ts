@@ -11,4 +11,7 @@ export const config = {
   manualOverrideMinutes: Number(process.env.MANUAL_OVERRIDE_MINUTES || 30),
   lineChannelAccessToken: process.env.LINE_CHANNEL_ACCESS_TOKEN || '',
   lineTargetUserId: process.env.LINE_TARGET_USER_ID || '',
+  lineChannelSecret: process.env.LINE_CHANNEL_SECRET || '',
+  lineUpcomingMinutes: Math.max(5, Number(process.env.LINE_UPCOMING_MINUTES || 30)),
+  lineApiBaseUrl: (process.env.LINE_API_BASE_URL || 'https://api.line.me/v2/bot').replace(/\/+$/, ''),
 };

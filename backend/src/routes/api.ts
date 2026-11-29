@@ -1,10 +1,18 @@
 import type { FastifyInstance } from 'fastify';
-import { parseSoakHours, SOAK_MAX_HOURS, SOAK_MIN_HOURS } from '../batchRules.js';
+import {
+  BLACKOUT_MAX_HOURS,
+  BLACKOUT_MIN_HOURS,
+  parseBlackoutHours,
+  parseSoakHours,
+  SOAK_MAX_HOURS,
+  SOAK_MIN_HOURS,
+} from '../batchRules.js';
 import { evaluateStageConflict } from '../automationEngine.js';
 import { config } from '../config.js';
 import {
   advanceBatchStage,
   createBatch,
+  setBlackoutHours,
   setSoakHours,
   getActiveBatchAndStage,
   getBatchesWithStats,
@@ -14,9 +22,18 @@ import {
   getTelemetrySeries,
   pool,
   refillWaterTank,
+  saveLineTargetId,
   setManualOverride,
 } from '../db.js';
+import {
+  extractWebhookTargetId,
+  replyLineMessage,
+  sendLineAlert,
+  sendLineDetailed,
+  verifyLineSignature,
+} from '../lineNotifier.js';
 import { publishActuatorCommand, publishStageConfig } from '../mqttClient.js';
+import { formatThaiTime } from '../stageNotifications.js';
 import type { ActuatorCommandPayload } from '../types.js';
 import { broadcastWs } from './ws.js';
 
@@ -124,7 +141,7 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     return getBatchesWithStats();
   });
 
-  app.post<{ Body: { profileId?: string; seedWeightG: number; soakHours?: number } }>(
+  app.post<{ Body: { profileId?: string; seedWeightG: number; soakHours?: number; blackoutHours?: number } }>(
     '/api/batches',
     async (req, reply) => {
       const profileId = req.body?.profileId || 'sunflower-microgreen';
@@ -140,11 +157,27 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
           .status(400)
           .send({ error: `soakHours must be between ${SOAK_MIN_HOURS} and ${SOAK_MAX_HOURS}` });
       }
+      const rawBlackout = req.body?.blackoutHours;
+      const blackoutGiven = rawBlackout !== undefined && rawBlackout !== null;
+      const blackoutHours = blackoutGiven ? parseBlackoutHours(rawBlackout) : null;
+      if (blackoutGiven && blackoutHours === null) {
+        return reply
+          .status(400)
+          .send({ error: `blackoutHours must be between ${BLACKOUT_MIN_HOURS} and ${BLACKOUT_MAX_HOURS}` });
+      }
       try {
-        const batch = await createBatch(profileId, seedWeightG, soakHours ?? undefined);
+        const batch = await createBatch(profileId, seedWeightG, soakHours ?? undefined, blackoutHours ?? undefined);
         const active = await getActiveBatchAndStage();
         if (active.stage) publishStageConfig(active.stage);
         broadcastWs('batch_updated', { batchId: batch.id, action: 'created' });
+        const targetHours = active.stage
+          ? active.stage.durationHours + Number(batch.stage_extended_hours || 0)
+          : 8;
+        const expectedDone = new Date(new Date(batch.stage_started_at).getTime() + targetHours * 3600000);
+        void sendLineAlert(
+          `เริ่มรอบการปลูก #${batch.batch_number}`,
+          `เมล็ดแห้ง ${seedWeightG} กรัม | แช่เมล็ด ${targetHours} ชม. (ครบกำหนด ${formatThaiTime(expectedDone)}) | บ่มมืด ${blackoutHours ?? 72} ชม.`
+        );
         return batch;
       } catch (err: any) {
         if (err.code === '23505') {
@@ -171,6 +204,34 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
         return reply.status(409).send({ error: 'ตั้งเวลาแช่เมล็ดได้เฉพาะระหว่างขั้นตอนแช่เมล็ด' });
       }
       broadcastWs('batch_updated', { batchId: id, action: 'soak_set' });
+      void sendLineAlert(
+        `ปรับเวลาแช่เมล็ดรอบ #${batch.batch_number}`,
+        `ตั้งเวลาแช่เมล็ดใหม่เป็น ${soakHours} ชั่วโมง`
+      );
+      return batch;
+    }
+  );
+
+  app.post<{ Params: { id: string }; Body: { hours?: number } }>(
+    '/api/batches/:id/blackout-hours',
+    async (req, reply) => {
+      const blackoutHours = parseBlackoutHours(req.body?.hours);
+      if (blackoutHours === null) {
+        return reply
+          .status(400)
+          .send({ error: `hours must be between ${BLACKOUT_MIN_HOURS} and ${BLACKOUT_MAX_HOURS}` });
+      }
+      const id = Number(req.params.id);
+      const batch = await setBlackoutHours(id, blackoutHours);
+      if (batch === null) return reply.status(404).send({ error: 'Active batch not found' });
+      if (batch === 'past_blackout') {
+        return reply.status(409).send({ error: 'ตั้งเวลาบ่มมืดได้เฉพาะก่อนจบระยะงอกในที่มืด' });
+      }
+      broadcastWs('batch_updated', { batchId: id, action: 'blackout_set' });
+      void sendLineAlert(
+        `ปรับเวลาบ่มมืดรอบ #${batch.batch_number}`,
+        `ตั้งเวลาบ่มมืดใหม่เป็น ${blackoutHours} ชั่วโมง`
+      );
       return batch;
     }
   );
@@ -181,6 +242,12 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
     const active = await getActiveBatchAndStage();
     if (active.stage) publishStageConfig(active.stage);
     broadcastWs('batch_updated', { batchId: batch.id, action: 'confirm_stage' });
+    if (active.stage) {
+      void sendLineAlert(
+        `ยืนยันขั้นตอนแล้ว (รอบ #${batch.batch_number})`,
+        `เข้าสู่ขั้นตอนที่ ${active.stage.stageOrder}: ${active.stage.nameTh}`
+      );
+    }
     return batch;
   });
 
@@ -211,6 +278,10 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
         const active = await getActiveBatchAndStage();
         if (active.stage) publishStageConfig(active.stage);
         broadcastWs('batch_updated', { batchId: id, action: 'early_harvest' });
+        void sendLineAlert(
+          `พร้อมเก็บเกี่ยวก่อนกำหนด (รอบ #${upd.rows[0].batch_number})`,
+          'เข้าสู่ขั้นตอนเก็บเกี่ยวและชั่งน้ำหนักผลผลิตสด'
+        );
         return upd.rows[0];
       }
 
@@ -227,6 +298,10 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
         [id, upd.rows[0].current_stage_order, `ขยายเวลา ${hours} ชั่วโมง`]
       );
       broadcastWs('batch_updated', { batchId: id, action: 'extended' });
+      void sendLineAlert(
+        `ขยายเวลาขั้นตอน (รอบ #${upd.rows[0].batch_number})`,
+        `ขยายเวลาขั้นตอนปัจจุบันเพิ่ม +${hours} ชั่วโมง`
+      );
       return upd.rows[0];
     }
   );
@@ -254,6 +329,10 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
       );
       publishActuatorCommand({ pump1: false, pump2: false, fan1: false, fan2: false, light: false, source: 'auto' });
       broadcastWs('batch_updated', { batchId: id, action: 'harvested' });
+      void sendLineAlert(
+        `เก็บเกี่ยวสำเร็จ รอบ #${upd.rows[0].batch_number}`,
+        `ผลผลิตสด ${yieldKg} กก. (Yield Ratio ${upd.rows[0].yield_ratio}x)`
+      );
       return upd.rows[0];
     }
   );
@@ -279,6 +358,10 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
       );
       publishActuatorCommand({ pump1: false, pump2: false, fan1: false, fan2: false, light: false, source: 'auto' });
       broadcastWs('batch_updated', { batchId: id, action: 'cancelled' });
+      void sendLineAlert(
+        `ยกเลิกรอบการปลูก #${upd.rows[0].batch_number}`,
+        `สาเหตุ: ${reason}`
+      );
       return upd.rows[0];
     }
   );
@@ -301,5 +384,69 @@ export async function registerApiRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/api/health-stats', async () => {
     return getHealthStats();
+  });
+
+  app.post('/api/line/test', async (_req, reply) => {
+    const ov = await getOverviewData();
+    const t = ov.telemetry?.tAvg !== null && ov.telemetry?.tAvg !== undefined ? `${ov.telemetry.tAvg.toFixed(1)}°C` : '--';
+    const h = ov.telemetry?.hAvg !== null && ov.telemetry?.hAvg !== undefined ? `${ov.telemetry.hAvg.toFixed(1)}%` : '--';
+    const vpd = ov.telemetry?.vpdKpa !== null && ov.telemetry?.vpdKpa !== undefined ? `${ov.telemetry.vpdKpa.toFixed(2)} kPa` : '--';
+    const water = ov.water.waterPresent ? 'มีน้ำ' : 'น้ำหมด';
+    const batchLine = ov.activeBatch
+      ? `รอบ #${ov.activeBatch.batchNumber} (${ov.activeBatch.currentStage?.nameTh || '-'})`
+      : 'ยังไม่มีรอบที่กำลังปลูก';
+
+    const res = await sendLineDetailed(
+      'ทดสอบการแจ้งเตือนสำเร็จ',
+      `${batchLine}\nอุณหภูมิ ${t} | ความชื้น ${h} | VPD ${vpd} | ถังน้ำ: ${water}`
+    );
+    if (!res.ok) {
+      return reply.status(res.missingConfig ? 400 : 502).send({ ok: false, error: res.error });
+    }
+    return { ok: true };
+  });
+
+  app.post<{ Body: { events?: any[] } }>('/api/line/webhook', async (req, reply) => {
+    if (config.lineChannelSecret) {
+      const sig = req.headers['x-line-signature'];
+      const rawBody = typeof (req as any).rawBody === 'string' ? (req as any).rawBody : JSON.stringify(req.body || {});
+      const valid = verifyLineSignature(rawBody, Array.isArray(sig) ? sig[0] : sig, config.lineChannelSecret);
+      if (!valid) {
+        return reply.status(401).send({ error: 'Invalid LINE signature' });
+      }
+    }
+
+    const events = Array.isArray(req.body?.events) ? req.body.events : [];
+    let capturedId: string | null = null;
+    for (const ev of events) {
+      const targetId = extractWebhookTargetId(ev);
+      if (targetId) {
+        await saveLineTargetId(targetId);
+        capturedId = targetId;
+      }
+      const msgText = typeof ev?.message?.text === 'string' ? ev.message.text.trim().toLowerCase() : '';
+      if (
+        typeof ev?.replyToken === 'string' &&
+        ev.replyToken &&
+        (ev.type === 'join' ||
+          ev.type === 'follow' ||
+          msgText.includes('สถานะ') ||
+          msgText.includes('status') ||
+          msgText === 'id')
+      ) {
+        const ov = await getOverviewData();
+        const t = ov.telemetry?.tAvg !== null && ov.telemetry?.tAvg !== undefined ? `${ov.telemetry.tAvg.toFixed(1)}°C` : '--';
+        const h = ov.telemetry?.hAvg !== null && ov.telemetry?.hAvg !== undefined ? `${ov.telemetry.hAvg.toFixed(1)}%` : '--';
+        const water = ov.water.waterPresent ? 'มีน้ำ' : 'น้ำหมด';
+        const stageText = ov.activeBatch
+          ? `รอบ #${ov.activeBatch.batchNumber}: ${ov.activeBatch.currentStage?.nameTh || '-'}`
+          : 'ยังไม่มีรอบที่กำลังปลูก';
+        void replyLineMessage({
+          replyToken: ev.replyToken,
+          text: `[Smart Indoor Farm]\n${stageText}\nอุณหภูมิ ${t} | ความชื้น ${h} | น้ำ: ${water}${targetId ? `\nTarget ID: ${targetId}` : ''}`,
+        });
+      }
+    }
+    return { ok: true, capturedId };
   });
 }

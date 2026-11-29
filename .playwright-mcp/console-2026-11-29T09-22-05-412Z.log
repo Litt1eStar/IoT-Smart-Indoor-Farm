@@ -1,0 +1,2 @@
+[     165ms] [INFO] %cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold @ http://localhost:5199/node_modules/.vite/deps/chunk-SVG7M4VJ.js?v=2681b346:21607
+[     298ms] [WARNING] WebSocket connection to 'ws://localhost:5199/ws' failed: WebSocket is closed before the connection is established. @ http://localhost:5199/src/App.tsx?t=1795943807617:186

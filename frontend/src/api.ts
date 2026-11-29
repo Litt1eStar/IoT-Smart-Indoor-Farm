@@ -37,6 +37,7 @@ export const api = {
   },
   getBatches: () => requestJson<BatchSummary[]>('/api/batches'),
   getHealthStats: () => requestJson<HealthStats>('/api/health-stats'),
+  sendLineTest: () => requestJson<{ ok: boolean }>('/api/line/test', { method: 'POST' }),
 
   sendActuatorCommand: async (
     cmd: ActuatorCommandRequest
@@ -61,13 +62,18 @@ export const api = {
   markAlertRead: (id: number) => requestJson(`/api/alerts/${id}/read`, { method: 'POST' }),
   markAllAlertsRead: () => requestJson('/api/alerts/read-all', { method: 'POST' }),
 
-  createBatch: (profileId: string, seedWeightG: number, soakHours?: number) =>
+  createBatch: (profileId: string, seedWeightG: number, soakHours?: number, blackoutHours?: number) =>
     requestJson('/api/batches', {
       method: 'POST',
-      body: JSON.stringify({ profileId, seedWeightG, soakHours }),
+      body: JSON.stringify({ profileId, seedWeightG, soakHours, blackoutHours }),
     }),
   setSoakHours: (batchId: number, hours: number) =>
     requestJson(`/api/batches/${batchId}/soak-hours`, {
+      method: 'POST',
+      body: JSON.stringify({ hours }),
+    }),
+  setBlackoutHours: (batchId: number, hours: number) =>
+    requestJson(`/api/batches/${batchId}/blackout-hours`, {
       method: 'POST',
       body: JSON.stringify({ hours }),
     }),

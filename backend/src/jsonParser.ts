@@ -6,8 +6,10 @@ import type { FastifyInstance } from 'fastify';
  */
 export function registerSafeJsonParser(app: FastifyInstance): void {
   app.removeContentTypeParser('application/json');
-  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
-    const text = typeof body === 'string' ? body.trim() : '';
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    const raw = typeof body === 'string' ? body : '';
+    (req as any).rawBody = raw;
+    const text = raw.trim();
     if (!text) {
       done(null, {});
       return;

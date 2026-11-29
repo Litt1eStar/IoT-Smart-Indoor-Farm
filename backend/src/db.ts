@@ -1,5 +1,10 @@
 import pg from 'pg';
-import { SOAK_STAGE_KEY, soakExtensionHours } from './batchRules.js';
+import {
+  BLACKOUT_STAGE_KEY,
+  blackoutExtensionHours,
+  SOAK_STAGE_KEY,
+  soakExtensionHours,
+} from './batchRules.js';
 import { evaluateBinaryWaterStatus } from './agronomic.js';
 import { config } from './config.js';
 import { sendLineAlert } from './lineNotifier.js';
@@ -68,13 +73,69 @@ function mapStageRow(row: any): PlantStageConfig {
   };
 }
 
+let schemaMigrated = false;
+
 export async function ensureSystemState(): Promise<void> {
+  if (!schemaMigrated) {
+    await pool.query(`
+      ALTER TABLE system_state
+        ADD COLUMN IF NOT EXISTS line_target_id TEXT,
+        ADD COLUMN IF NOT EXISTS line_last_sent_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS line_last_error TEXT
+    `);
+    await pool.query(`
+      ALTER TABLE batches
+        ADD COLUMN IF NOT EXISTS planned_blackout_hours NUMERIC(6,2)
+    `);
+    schemaMigrated = true;
+  }
   await pool.query(
     `INSERT INTO system_state (shelf_id, tank_capacity_ml)
      VALUES ($1, $2)
      ON CONFLICT (shelf_id) DO NOTHING`,
     [config.shelfId, config.tankCapacityMl]
   );
+}
+
+export async function getLineState(): Promise<{
+  savedTargetId: string | null;
+  lastSentAt: string | null;
+  lastError: string | null;
+}> {
+  await ensureSystemState();
+  const res = await pool.query(
+    `SELECT line_target_id, line_last_sent_at, line_last_error FROM system_state WHERE shelf_id = $1`,
+    [config.shelfId]
+  );
+  const r = res.rows[0];
+  return {
+    savedTargetId: r?.line_target_id ? String(r.line_target_id) : null,
+    lastSentAt: r?.line_last_sent_at ? new Date(r.line_last_sent_at).toISOString() : null,
+    lastError: r?.line_last_error ? String(r.line_last_error) : null,
+  };
+}
+
+export async function saveLineTargetId(targetId: string): Promise<void> {
+  await ensureSystemState();
+  await pool.query(
+    `UPDATE system_state SET line_target_id = $2, line_last_error = NULL, updated_at = NOW() WHERE shelf_id = $1`,
+    [config.shelfId, targetId]
+  );
+}
+
+export async function recordLineDeliveryStatus(ok: boolean, errorMsg?: string | null): Promise<void> {
+  await ensureSystemState();
+  if (ok) {
+    await pool.query(
+      `UPDATE system_state SET line_last_sent_at = NOW(), line_last_error = NULL, updated_at = NOW() WHERE shelf_id = $1`,
+      [config.shelfId]
+    );
+  } else {
+    await pool.query(
+      `UPDATE system_state SET line_last_error = $2, updated_at = NOW() WHERE shelf_id = $1`,
+      [config.shelfId, errorMsg || 'LINE push failed']
+    );
+  }
 }
 
 export async function getActiveBatchAndStage(): Promise<{
@@ -225,6 +286,11 @@ export async function getOverviewData() {
           currentStageOrder: Number(active.batch.current_stage_order),
           stageStartedAt: active.batch.stage_started_at,
           stageExtendedHours: Number(active.batch.stage_extended_hours),
+          plannedBlackoutHours:
+            active.batch.planned_blackout_hours !== null &&
+            active.batch.planned_blackout_hours !== undefined
+              ? Number(active.batch.planned_blackout_hours)
+              : null,
           seedWeightG: Number(active.batch.seed_weight_g),
           startedAt: active.batch.started_at,
           currentStage: active.stage,
@@ -586,6 +652,12 @@ export async function getHealthStats() {
       ? Math.round(Math.abs(Number(latest.h1) - Number(latest.h2)) * 100) / 100
       : null;
 
+  const effectiveTarget = config.lineTargetUserId || (s.line_target_id ? String(s.line_target_id) : '');
+  const lineTargetMasked =
+    effectiveTarget.length <= 8
+      ? effectiveTarget || null
+      : `${effectiveTarget.slice(0, 5)}…${effectiveTarget.slice(-4)}`;
+
   return {
     esp32Online: Boolean(s.esp32_online),
     lastSeenAt: s.last_seen_at,
@@ -597,10 +669,21 @@ export async function getHealthStats() {
     totalPumpMinutes: Math.round((Number(r.total_pump_ms) / 60000) * 10) / 10,
     totalPumpPulses: Number(r.pump_pulses),
     lightOnEvents: Number(r.light_on_events),
+    lineConfigured: Boolean(config.lineChannelAccessToken && effectiveTarget),
+    lineHasToken: Boolean(config.lineChannelAccessToken),
+    lineTargetMasked,
+    lineUpcomingMinutes: config.lineUpcomingMinutes,
+    lineLastSentAt: s.line_last_sent_at ? new Date(s.line_last_sent_at).toISOString() : null,
+    lineLastError: s.line_last_error ? String(s.line_last_error) : null,
   };
 }
 
-export async function createBatch(profileId: string, seedWeightG: number, soakHours?: number) {
+export async function createBatch(
+  profileId: string,
+  seedWeightG: number,
+  soakHours?: number,
+  blackoutHours?: number
+) {
   const numRes = await pool.query(
     `SELECT COALESCE(MAX(batch_number), 0) + 1 AS next_num FROM batches WHERE shelf_id = $1`,
     [config.shelfId]
@@ -620,21 +703,19 @@ export async function createBatch(profileId: string, seedWeightG: number, soakHo
   }
 
   const ins = await pool.query(
-    `INSERT INTO batches (shelf_id, profile_id, batch_number, status, current_stage_order, seed_weight_g, stage_extended_hours)
-     VALUES ($1, $2, $3, 'active', 1, $4, $5)
+    `INSERT INTO batches (shelf_id, profile_id, batch_number, status, current_stage_order, seed_weight_g, stage_extended_hours, planned_blackout_hours)
+     VALUES ($1, $2, $3, 'active', 1, $4, $5, $6)
      RETURNING *`,
-    [config.shelfId, profileId, nextNum, seedWeightG, extendedHours]
+    [config.shelfId, profileId, nextNum, seedWeightG, extendedHours, blackoutHours ?? null]
   );
   const batch = ins.rows[0];
+  const parts = [`เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม`];
+  if (soakHours !== undefined) parts.push(`แช่เมล็ด ${soakHours} ชั่วโมง`);
+  if (blackoutHours !== undefined) parts.push(`บ่มมืด ${blackoutHours} ชั่วโมง`);
   await pool.query(
     `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
      VALUES ($1, 1, 'started', 'user', $2)`,
-    [
-      batch.id,
-      soakHours !== undefined
-        ? `เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม แช่เมล็ด ${soakHours} ชั่วโมง`
-        : `เริ่มรอบ #${nextNum} เมล็ดแห้ง ${seedWeightG} กรัม`,
-    ]
+    [batch.id, parts.join(' ')]
   );
   return batch;
 }
@@ -671,6 +752,47 @@ export async function setSoakHours(batchId: number, soakHours: number) {
   return upd.rows[0];
 }
 
+/**
+ * Sets the Blackout stage duration (8-72 h). Allowed before or during Blackout.
+ */
+export async function setBlackoutHours(batchId: number, blackoutHours: number) {
+  const res = await pool.query(
+    `SELECT b.id, b.batch_number, b.current_stage_order, s.stage_order AS blackout_order, s.duration_hours AS blackout_duration
+     FROM batches b
+     JOIN plant_stages s ON s.profile_id = b.profile_id AND s.stage_key = $2
+     WHERE b.id = $1 AND b.status = 'active'`,
+    [batchId, BLACKOUT_STAGE_KEY]
+  );
+  if (res.rows.length === 0) return null;
+  const row = res.rows[0];
+  const curOrder = Number(row.current_stage_order);
+  const blackoutOrder = Number(row.blackout_order);
+  if (curOrder > blackoutOrder) return 'past_blackout' as const;
+
+  let upd;
+  if (curOrder === blackoutOrder) {
+    const ext = blackoutExtensionHours(blackoutHours, Number(row.blackout_duration));
+    upd = await pool.query(
+      `UPDATE batches SET planned_blackout_hours = $2, stage_extended_hours = $3, last_reminder_sent_at = NULL
+       WHERE id = $1 AND status = 'active' RETURNING *`,
+      [batchId, blackoutHours, ext]
+    );
+  } else {
+    upd = await pool.query(
+      `UPDATE batches SET planned_blackout_hours = $2
+       WHERE id = $1 AND status = 'active' RETURNING *`,
+      [batchId, blackoutHours]
+    );
+  }
+
+  await pool.query(
+    `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor, details)
+     VALUES ($1, $2, 'extended', 'user', $3)`,
+    [batchId, curOrder, `ตั้งเวลาบ่มมืด ${blackoutHours} ชั่วโมง`]
+  );
+  return upd.rows[0];
+}
+
 export async function advanceBatchStage(
   batchId: number,
   action: 'confirmed' | 'auto_completed',
@@ -691,17 +813,25 @@ export async function advanceBatchStage(
 
   const nextOrder = curOrder + 1;
   const stageCheck = await pool.query(
-    `SELECT stage_order FROM plant_stages WHERE profile_id = $1 AND stage_order = $2`,
+    `SELECT stage_order, stage_key, duration_hours FROM plant_stages WHERE profile_id = $1 AND stage_order = $2`,
     [batch.profile_id, nextOrder]
   );
   if (stageCheck.rows.length === 0) return batch;
 
+  const nextStage = stageCheck.rows[0];
+  const nextExtended =
+    nextStage.stage_key === BLACKOUT_STAGE_KEY &&
+    batch.planned_blackout_hours !== null &&
+    batch.planned_blackout_hours !== undefined
+      ? blackoutExtensionHours(Number(batch.planned_blackout_hours), Number(nextStage.duration_hours))
+      : 0;
+
   const upd = await pool.query(
     `UPDATE batches
-     SET current_stage_order = $2, stage_started_at = NOW(), stage_extended_hours = 0, last_reminder_sent_at = NULL
+     SET current_stage_order = $2, stage_started_at = NOW(), stage_extended_hours = $3, last_reminder_sent_at = NULL
      WHERE id = $1
      RETURNING *`,
-    [batchId, nextOrder]
+    [batchId, nextOrder, nextExtended]
   );
   await pool.query(
     `INSERT INTO batch_stage_logs (batch_id, stage_order, action, actor)

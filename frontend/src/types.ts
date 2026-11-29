@@ -94,6 +94,7 @@ export interface OverviewResponse {
     currentStageOrder: number;
     stageStartedAt: string;
     stageExtendedHours: number;
+    plannedBlackoutHours?: number | null;
     seedWeightG: number;
     startedAt: string;
     currentStage: PlantStageConfig | null;
@@ -110,6 +111,12 @@ export interface OverviewResponse {
 export const SOAK_STAGE_KEY = 'soak';
 export const SOAK_MIN_HOURS = 8;
 export const SOAK_MAX_HOURS = 24;
+
+/** Stage 3 blackout length a person may choose, in hours (8 to 72 h). */
+export const BLACKOUT_STAGE_KEY = 'blackout';
+export const BLACKOUT_MIN_HOURS = 8;
+export const BLACKOUT_MAX_HOURS = 72;
+export const BLACKOUT_DEFAULT_HOURS = 72;
 
 /** About five minutes of the 2 s stream. */
 export const TRACE_MAX_POINTS = 150;
@@ -189,6 +196,12 @@ export interface HealthStats {
   totalPumpMinutes: number;
   totalPumpPulses: number;
   lightOnEvents: number;
+  lineConfigured: boolean;
+  lineHasToken: boolean;
+  lineTargetMasked: string | null;
+  lineUpcomingMinutes: number;
+  lineLastSentAt: string | null;
+  lineLastError: string | null;
 }
 
 export interface ActuatorCommandRequest {

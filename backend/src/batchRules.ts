@@ -12,6 +12,10 @@ export const SOAK_STAGE_KEY = 'soak';
 export const SOAK_MIN_HOURS = 8;
 export const SOAK_MAX_HOURS = 24;
 
+export const BLACKOUT_STAGE_KEY = 'blackout';
+export const BLACKOUT_MIN_HOURS = 8;
+export const BLACKOUT_MAX_HOURS = 72;
+
 /** A soak length in hours, or null when it is missing, not a number, or outside 8 to 24. */
 export function parseSoakHours(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null;
@@ -25,4 +29,18 @@ export function parseSoakHours(value: unknown): number | null {
 /** The stage_extended_hours that makes the soak stage last `soakHours`. Never negative. */
 export function soakExtensionHours(soakHours: number, recipeDurationHours: number): number {
   return Math.max(0, soakHours - recipeDurationHours);
+}
+
+/** A blackout length in hours, or null when missing, not a number, or outside 8 to 72. */
+export function parseBlackoutHours(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return null;
+  if (n < BLACKOUT_MIN_HOURS || n > BLACKOUT_MAX_HOURS) return null;
+  return Math.round(n * 2) / 2;
+}
+
+/** Signed stage_extended_hours delta so recipeDurationHours + delta === blackoutHours. */
+export function blackoutExtensionHours(blackoutHours: number, recipeDurationHours: number): number {
+  return blackoutHours - recipeDurationHours;
 }

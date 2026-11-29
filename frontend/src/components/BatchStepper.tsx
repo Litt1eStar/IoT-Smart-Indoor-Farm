@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { SOAK_MAX_HOURS, SOAK_MIN_HOURS, SOAK_STAGE_KEY } from '../types';
+import {
+  BLACKOUT_MAX_HOURS,
+  BLACKOUT_MIN_HOURS,
+  BLACKOUT_STAGE_KEY,
+  SOAK_MAX_HOURS,
+  SOAK_MIN_HOURS,
+  SOAK_STAGE_KEY,
+} from '../types';
 import type { BatchNote, BatchStageLog, OverviewResponse } from '../types';
 
 interface Props {
@@ -36,11 +43,20 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
     ? batch.currentStage.durationHours + batch.stageExtendedHours
     : SOAK_MIN_HOURS;
   const [soakInput, setSoakInput] = useState(String(soakTarget));
+  const blackoutTarget =
+    batch?.currentStage?.stageKey === BLACKOUT_STAGE_KEY
+      ? batch.currentStage.durationHours + batch.stageExtendedHours
+      : batch?.plannedBlackoutHours ?? BLACKOUT_MAX_HOURS;
+  const [blackoutInput, setBlackoutInput] = useState(String(blackoutTarget));
 
   // follow the stored value when it changes elsewhere (another tab, the start form)
   useEffect(() => {
     setSoakInput(String(soakTarget));
   }, [soakTarget]);
+
+  useEffect(() => {
+    setBlackoutInput(String(blackoutTarget));
+  }, [blackoutTarget]);
 
   if (!batch) {
     return (
@@ -97,6 +113,26 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
     setErrMsg(null);
     try {
       await api.setSoakHours(batch.id, hours);
+      await onRefresh();
+    } catch (e: any) {
+      setErrMsg(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetBlackout(e: React.FormEvent) {
+    e.preventDefault();
+    if (!batch) return;
+    const hours = Number(blackoutInput);
+    if (!Number.isFinite(hours) || hours < BLACKOUT_MIN_HOURS || hours > BLACKOUT_MAX_HOURS) {
+      setErrMsg(`กรุณากรอกเวลาบ่มมืด ${BLACKOUT_MIN_HOURS} ถึง ${BLACKOUT_MAX_HOURS} ชั่วโมง`);
+      return;
+    }
+    setBusy(true);
+    setErrMsg(null);
+    try {
+      await api.setBlackoutHours(batch.id, hours);
       await onRefresh();
     } catch (e: any) {
       setErrMsg(e.message);
@@ -345,6 +381,12 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                         แช่ <span className="measured">{targetHours}</span> ชม.
                       </>
                     )}
+                    {active && s.stageKey === BLACKOUT_STAGE_KEY && (
+                      <>
+                        <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+                        บ่มมืด <span className="measured">{targetHours}</span> ชม.
+                      </>
+                    )}
                     {completedLog && (
                       <>
                         <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
@@ -428,6 +470,41 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                             ยืนยันทำขั้นตอนนี้เสร็จแล้ว
                           </button>
                         </div>
+                      )}
+
+                      {curStage.stageKey === BLACKOUT_STAGE_KEY && (
+                        <form
+                          onSubmit={handleSetBlackout}
+                          className="flex flex-wrap items-end justify-between gap-3 rounded-pill border border-rule px-3 py-3"
+                        >
+                          <label className="block">
+                            <span className="label mb-1.5 block">
+                              เวลาบ่มมืด ({BLACKOUT_MIN_HOURS} ถึง {BLACKOUT_MAX_HOURS} ชม.)
+                            </span>
+                            <span className="flex items-center gap-2">
+                              <input
+                                type="number"
+                                name="blackoutHours"
+                                inputMode="decimal"
+                                min={BLACKOUT_MIN_HOURS}
+                                max={BLACKOUT_MAX_HOURS}
+                                step={0.5}
+                                required
+                                value={blackoutInput}
+                                onChange={(e) => setBlackoutInput(e.target.value)}
+                                className="measured min-h-11 w-28 rounded-pill px-3 text-base sm:h-9 sm:min-h-0 sm:w-24 sm:text-sm"
+                              />
+                              <span className="text-sm text-muted">ชั่วโมง</span>
+                            </span>
+                          </label>
+                          <button
+                            type="submit"
+                            disabled={busy || Number(blackoutInput) === blackoutTarget}
+                            className="btn btn-sm min-h-10 w-full sm:min-h-8 sm:w-auto"
+                          >
+                            บันทึกเวลาบ่มมืด
+                          </button>
+                        </form>
                       )}
 
                       {curStage.stageType === 'auto' && (

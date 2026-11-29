@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { BLACKOUT_STAGE_KEY } from '../types';
 import type { BatchStageLog, OverviewResponse, PlantStageConfig } from '../types';
 
 interface Props {
@@ -69,7 +70,13 @@ function buildProgram(
       segs.push({ stage: s, start, plannedEnd, end: overdue ? now : plannedEnd, state: 'active', overdue });
     } else {
       const start = segs.length ? segs[segs.length - 1].end : startedAt;
-      const end = start + s.durationHours * HOUR;
+      const hours =
+        s.stageKey === BLACKOUT_STAGE_KEY &&
+        batch.plannedBlackoutHours !== null &&
+        batch.plannedBlackoutHours !== undefined
+          ? batch.plannedBlackoutHours
+          : s.durationHours;
+      const end = start + hours * HOUR;
       segs.push({ stage: s, start, plannedEnd: end, end, state: 'next', overdue: false });
     }
   });
@@ -224,7 +231,13 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
                       {stateChip(seg)}
                       <span className="text-xs text-muted">
                         <span className="measured">
-                          {seg.state === 'active' ? s.durationHours + batch.stageExtendedHours : s.durationHours}
+                          {seg.state === 'active'
+                            ? s.durationHours + batch.stageExtendedHours
+                            : s.stageKey === BLACKOUT_STAGE_KEY &&
+                              batch.plannedBlackoutHours !== null &&
+                              batch.plannedBlackoutHours !== undefined
+                            ? batch.plannedBlackoutHours
+                            : s.durationHours}
                         </span>{' '}
                         ชม.
                       </span>

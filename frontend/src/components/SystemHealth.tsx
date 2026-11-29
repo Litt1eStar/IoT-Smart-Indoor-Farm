@@ -1,8 +1,11 @@
+import { useState } from 'react';
+import { api } from '../api';
 import type { HealthStats } from '../types';
 
 interface Props {
   health: HealthStats | null;
   loading: boolean;
+  onRefresh?: () => Promise<void>;
 }
 
 function formatUptime(seconds: number): string {
@@ -39,13 +42,31 @@ function AgreementBar({ label, value, ceiling, unit }: { label: string; value: n
   );
 }
 
-export function SystemHealth({ health, loading }: Props) {
+export function SystemHealth({ health, loading, onRefresh }: Props) {
+  const [testingLine, setTestingLine] = useState(false);
+  const [lineFeedback, setLineFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+
   if (loading || !health) {
     return (
       <div className="panel h-44 p-6 text-sm text-muted" aria-busy="true">
         กำลังโหลดสถานะสุขภาพระบบ…
       </div>
     );
+  }
+
+  async function handleTestLine() {
+    setTestingLine(true);
+    setLineFeedback(null);
+    try {
+      await api.sendLineTest();
+      setLineFeedback({ ok: true, text: 'ส่งข้อความทดสอบเข้า LINE แล้ว' });
+      if (onRefresh) await onRefresh();
+    } catch (err: any) {
+      setLineFeedback({ ok: false, text: err.message || 'ส่งข้อความเข้า LINE ไม่สำเร็จ' });
+      if (onRefresh) await onRefresh();
+    } finally {
+      setTestingLine(false);
+    }
   }
 
   return (
@@ -119,6 +140,73 @@ export function SystemHealth({ health, loading }: Props) {
         <div className="grid grid-cols-1 divide-y divide-rule md:grid-cols-2 md:divide-x md:divide-y-0">
           <AgreementBar label="ความต่างอุณหภูมิ (Δ°C)" value={health.dhtDeltaT} ceiling={2.0} unit="°C" />
           <AgreementBar label="ความต่างความชื้นสัมพัทธ์ (Δ%RH)" value={health.dhtDeltaH} ceiling={8.0} unit="%" />
+        </div>
+      </section>
+
+      <section aria-labelledby="line-head" className="panel">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-rule px-5 py-5 sm:px-6">
+          <div className="space-y-1">
+            <h2 id="line-head" className="text-lg text-ink">
+              การแจ้งเตือนผ่าน LINE (LINE Messaging API)
+            </h2>
+            <p className="text-xs text-muted">
+              แจ้งเตือนอัตโนมัติเมื่อใกล้ครบเวลาทำขั้นตอน 30 ถึง 60 นาที, เริ่มงดน้ำก่อนตัด, เปลี่ยนระยะ และเมื่อเกิดเหตุฉุกเฉิน
+            </p>
+          </div>
+          <span className={`chip ${health.lineConfigured ? 'chip-ok' : ''}`}>
+            {health.lineConfigured ? 'พร้อมส่งแจ้งเตือน' : 'รอตั้งค่า .env'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 divide-y divide-rule sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="space-y-1 p-5">
+            <p className="label">ผู้รับปลายทาง</p>
+            <p className="measured text-sm text-ink">
+              {health.lineTargetMasked || 'ยังไม่มี Target ID'}
+            </p>
+          </div>
+          <div className="space-y-1 p-5">
+            <p className="label">เตือนล่วงหน้าก่อนจบระยะ</p>
+            <p className="text-sm text-ink">
+              <span className="measured">{health.lineUpcomingMinutes}</span> นาที (ระยะหลายวัน{' '}
+              <span className="measured">60</span> นาที)
+            </p>
+          </div>
+          <div className="space-y-1 p-5">
+            <p className="label">ส่งล่าสุด</p>
+            <p className="measured text-sm text-ink-2">
+              {health.lineLastSentAt
+                ? new Date(health.lineLastSentAt).toLocaleString('th-TH', {
+                    dateStyle: 'short',
+                    timeStyle: 'short',
+                  })
+                : 'ยังไม่เคยส่ง'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-3 border-t border-rule px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <div className="min-w-0 text-xs">
+            {lineFeedback ? (
+              <p className={lineFeedback.ok ? 'font-medium text-ok' : 'font-medium text-bad'}>
+                {lineFeedback.text}
+              </p>
+            ) : health.lineLastError ? (
+              <p className="text-bad">ข้อผิดพลาดล่าสุด: {health.lineLastError}</p>
+            ) : (
+              <p className="text-muted">
+                ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN และ LINE_TARGET_USER_ID ในไฟล์ .env หรือรับ ID อัตโนมัติผ่าน /api/line/webhook
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={testingLine}
+            onClick={handleTestLine}
+            className="btn min-h-11 w-full shrink-0 sm:min-h-10 sm:w-auto"
+          >
+            {testingLine ? 'กำลังส่ง…' : 'ส่งข้อความทดสอบ LINE'}
+          </button>
         </div>
       </section>
     </div>
