@@ -225,7 +225,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
             type="button"
             onClick={() => setShowCancel(!showCancel)}
             aria-expanded={showCancel}
-            className="btn btn-sm shrink-0 text-bad"
+            className="btn btn-sm min-h-10 w-full shrink-0 text-bad sm:min-h-8 sm:w-auto"
           >
             ยกเลิกรอบ (กรณีเสียหาย/ขึ้นรา)
           </button>
@@ -251,18 +251,18 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                 placeholder="ระบุสาเหตุ เช่น พบเชื้อรากลางถาด…"
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                className="h-10 w-full rounded-pill px-3 text-sm"
+                className="min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:text-sm"
               />
             </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
                 disabled={busy}
-                className="btn btn-sm border-bad bg-bad text-paper-3 hover:!bg-bad"
+                className="btn btn-sm min-h-10 flex-1 border-bad bg-bad text-paper-3 hover:!bg-bad sm:min-h-8 sm:flex-none"
               >
                 ยืนยันยกเลิกรอบ
               </button>
-              <button type="button" onClick={() => setShowCancel(false)} className="btn btn-sm">
+              <button type="button" onClick={() => setShowCancel(false)} className="btn btn-sm min-h-10 sm:min-h-8">
                 ปิด
               </button>
             </div>
@@ -399,7 +399,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                                 required
                                 value={soakInput}
                                 onChange={(e) => setSoakInput(e.target.value)}
-                                className="measured h-9 w-24 rounded-pill px-3 text-sm"
+                                className="measured min-h-11 w-28 rounded-pill px-3 text-base sm:h-9 sm:min-h-0 sm:w-24 sm:text-sm"
                               />
                               <span className="text-sm text-muted">ชั่วโมง</span>
                             </span>
@@ -407,7 +407,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                           <button
                             type="submit"
                             disabled={busy || Number(soakInput) === soakTarget}
-                            className="btn btn-sm"
+                            className="btn btn-sm min-h-10 w-full sm:min-h-8 sm:w-auto"
                           >
                             บันทึกเวลาแช่
                           </button>
@@ -423,7 +423,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                             type="button"
                             disabled={busy}
                             onClick={handleConfirm}
-                            className="btn btn-primary shrink-0"
+                            className="btn btn-primary min-h-11 w-full shrink-0 sm:min-h-10 sm:w-auto"
                           >
                             ยืนยันทำขั้นตอนนี้เสร็จแล้ว
                           </button>
@@ -436,12 +436,12 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                             ควบคุมอัตโนมัติ (กำหนด{' '}
                             <span className="measured">{curStage.durationHours + batch.stageExtendedHours}</span> ชม.)
                           </span>
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handleExtend(12, false)}
-                              className="btn btn-sm"
+                              className="btn btn-sm min-h-10 flex-1 sm:min-h-8 sm:flex-none"
                             >
                               ขยายเวลา +12 ชม.
                             </button>
@@ -449,7 +449,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                               type="button"
                               disabled={busy}
                               onClick={() => handleExtend(0, true)}
-                              className="btn btn-sm btn-on-person"
+                              className="btn btn-sm btn-on-person min-h-10 flex-1 sm:min-h-8 sm:flex-none"
                             >
                               พร้อมเก็บเกี่ยวก่อนกำหนด
                             </button>
@@ -476,7 +476,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                                 placeholder="เช่น 0.560"
                                 value={yieldKg}
                                 onChange={(e) => setYieldKg(e.target.value)}
-                                className="measured h-10 w-full rounded-pill px-3 text-sm"
+                                className="measured min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:text-sm"
                               />
                             </label>
                             <label className="block sm:col-span-2">
@@ -487,7 +487,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                                 placeholder="เช่น ต้นกรอบ เปลือกหลุดดี…"
                                 value={harvestNotes}
                                 onChange={(e) => setHarvestNotes(e.target.value)}
-                                className="h-10 w-full rounded-pill px-3 text-sm"
+                                className="min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:text-sm"
                               />
                             </label>
                           </div>
@@ -502,7 +502,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                                 'กรอกน้ำหนักเพื่อดูอัตราส่วนผลผลิต (Yield Ratio)'
                               )}
                             </span>
-                            <button type="submit" disabled={busy} className="btn btn-primary">
+                            <button type="submit" disabled={busy} className="btn btn-primary min-h-11 w-full sm:min-h-10 sm:w-auto">
                               บันทึกผลผลิตและปิดรอบ
                             </button>
                           </div>
@@ -537,10 +537,10 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
               placeholder="จดบันทึก เช่น วันที่ 3 เปิดถาดครอบ ต้นสูง 4 ซม.…"
               value={noteText}
               onChange={(e) => setNoteText(e.target.value)}
-              className="h-10 w-full rounded-pill px-3 text-sm"
+              className="min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:text-sm"
             />
           </label>
-          <button type="submit" disabled={busy || !noteText.trim()} className="btn shrink-0">
+          <button type="submit" disabled={busy || !noteText.trim()} className="btn min-h-11 w-full shrink-0 sm:min-h-10 sm:w-auto">
             เพิ่มบันทึก
           </button>
         </form>

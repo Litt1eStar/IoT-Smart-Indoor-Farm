@@ -208,17 +208,46 @@ export function App() {
       </a>
 
       <header className="sticky top-0 z-[300] border-b border-rule bg-paper">
-        <div className="container flex flex-col gap-x-6 xl:flex-row xl:items-center">
-          <div className="flex min-h-14 shrink-0 items-center justify-between gap-4 xl:min-h-16">
-            <div className="min-w-0">
-              <p className="wordmark text-lg leading-tight text-ink">Smart Indoor Farm</p>
-              <p className="text-xs text-muted">ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ (KMUTT Smart Lab)</p>
-            </div>
+        <div className="container flex flex-wrap items-center justify-between gap-x-4 xl:flex-nowrap xl:gap-x-6">
+          <div className="order-1 min-w-0 py-2.5 xl:shrink-0 xl:py-3">
+            <p className="wordmark text-lg leading-tight text-ink">Smart Indoor Farm</p>
+            <p className="hidden text-xs text-muted sm:block">ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ (KMUTT Smart Lab)</p>
+          </div>
+
+          <div
+            role="status"
+            aria-live="polite"
+            className="order-2 flex shrink-0 flex-wrap items-center gap-2 py-2 text-xs xl:order-3 xl:gap-3 xl:py-0"
+          >
+            <span className={`chip ${overview?.actuators.esp32Online ? 'chip-ok' : 'chip-bad'}`}>
+              ESP32 {overview?.actuators.esp32Online ? 'ออนไลน์' : 'ออฟไลน์'}
+            </span>
+            <span className="hidden text-muted sm:inline">
+              {wsConnected ? 'ล่าสุด ' : 'ต่อใหม่ '}
+              <span className="measured text-ink-2">
+                {lastReadingAt
+                  ? new Date(lastReadingAt).toLocaleTimeString('th-TH', { hour12: false })
+                  : '--:--:--'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+              aria-label={mode === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+              title={mode === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
+              className="btn min-h-10 w-10 px-0 xl:btn-sm xl:min-h-8 xl:w-9"
+            >
+              {mode === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
 
           <nav
             aria-label="เมนูหลักแดชบอร์ด"
-            className="-mb-px flex min-w-0 gap-5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] xl:flex-1"
+            className="order-3 -mb-px flex w-full min-w-0 gap-4 overflow-x-auto overflow-y-hidden border-t border-rule/60 [scrollbar-width:none] sm:gap-5 xl:order-2 xl:w-auto xl:flex-1 xl:border-t-0"
           >
             {tabs.map((t) => (
               <button
@@ -237,41 +266,10 @@ export function App() {
               </button>
             ))}
           </nav>
-
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs xl:py-0"
-          >
-            <span className={`chip ${overview?.actuators.esp32Online ? 'chip-ok' : 'chip-bad'}`}>
-              ESP32 {overview?.actuators.esp32Online ? 'ออนไลน์' : 'ออฟไลน์'}
-            </span>
-            <span className="text-muted">
-              {wsConnected ? 'ล่าสุด ' : 'ต่อใหม่ '}
-              <span className="measured text-ink-2">
-                {lastReadingAt
-                  ? new Date(lastReadingAt).toLocaleTimeString('th-TH', { hour12: false })
-                  : '--:--:--'}
-              </span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
-              aria-label={mode === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
-              title={mode === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
-              className="btn btn-sm w-9 px-0"
-            >
-              {mode === 'dark' ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </div>
         </div>
       </header>
 
-      <main id="main-workspace" className="container py-8">
+      <main id="main-workspace" className="container py-5 sm:py-6 xl:py-8">
         {loading && (
           <div className="space-y-4" aria-busy="true">
             <div className="panels grid-cols-2 lg:grid-cols-4">

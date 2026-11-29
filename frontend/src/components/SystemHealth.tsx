@@ -79,12 +79,16 @@ export function SystemHealth({ health, loading }: Props) {
 
         <div className="space-y-3 p-5 xl:p-6">
           <h3 className="label">ความต่าง DHT22 สองจุด</h3>
-          <p className="whitespace-nowrap text-2xl leading-none text-ink">
-            <span className="measured">{health.dhtDeltaT !== null ? `±${health.dhtDeltaT}` : '--'}</span>
-            <span className="text-base text-muted"> °C</span>
-            <span className="mx-2 text-muted">/</span>
-            <span className="measured">{health.dhtDeltaH !== null ? `±${health.dhtDeltaH}` : '--'}</span>
-            <span className="text-base text-muted"> %</span>
+          <p className="flex flex-wrap items-baseline gap-x-1 text-2xl leading-none text-ink">
+            <span>
+              <span className="measured">{health.dhtDeltaT !== null ? `±${health.dhtDeltaT}` : '--'}</span>
+              <span className="text-base text-muted"> °C</span>
+            </span>
+            <span className="mx-1 text-muted">/</span>
+            <span>
+              <span className="measured">{health.dhtDeltaH !== null ? `±${health.dhtDeltaH}` : '--'}</span>
+              <span className="text-base text-muted"> %</span>
+            </span>
           </p>
           <p className="text-xs text-muted">เกณฑ์เตือนเมื่อต่างเกิน 2.0 °C หรือ 8.0 %RH</p>
         </div>

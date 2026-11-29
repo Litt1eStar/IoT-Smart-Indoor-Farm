@@ -376,7 +376,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                 type="button"
                 disabled={refilling}
                 onClick={handleRefill}
-                className="btn btn-sm"
+                className="btn btn-sm min-h-10 sm:min-h-8"
               >
                 {refilling ? 'กำลังบันทึก…' : 'บันทึกว่าเติมน้ำแล้ว'}
               </button>
@@ -396,7 +396,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                     กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) และเวลาแช่เมล็ด เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
                   </p>
                 </div>
-                <div className="flex flex-wrap items-end gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-end">
                   <label className="block">
                     <span className="label mb-1.5 block">น้ำหนักเมล็ดแห้ง (กรัม)</span>
                     <input
@@ -408,7 +408,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                       required
                       value={seedWeightG}
                       onChange={(e) => setSeedWeightG(e.target.value)}
-                      className="measured h-10 w-36 rounded-pill px-3 text-sm"
+                      className="measured min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:w-36 sm:text-sm"
                     />
                   </label>
                   <label className="block">
@@ -425,10 +425,10 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                       required
                       value={soakHours}
                       onChange={(e) => setSoakHours(e.target.value)}
-                      className="measured h-10 w-36 rounded-pill px-3 text-sm"
+                      className="measured min-h-11 w-full rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:w-36 sm:text-sm"
                     />
                   </label>
-                  <button type="submit" disabled={startingBatch} className="btn btn-primary">
+                  <button type="submit" disabled={startingBatch} className="btn btn-primary min-h-11 w-full sm:min-h-10 sm:w-auto">
                     {startingBatch ? 'กำลังเริ่มรอบ…' : 'เริ่มรอบต้นอ่อนทานตะวัน'}
                   </button>
                 </div>
@@ -446,7 +446,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                 <span className="measured text-muted">({overview.unreadAlerts.length})</span>
               </h2>
               {overview.unreadAlerts.length > 0 && (
-                <button type="button" onClick={handleMarkAllRead} className="btn btn-sm">
+                <button type="button" onClick={handleMarkAllRead} className="btn btn-sm min-h-10 sm:min-h-8">
                   อ่านทั้งหมดแล้ว
                 </button>
               )}
@@ -459,7 +459,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
             ) : (
               <ul className="divide-y divide-rule">
                 {overview.unreadAlerts.map((a) => (
-                  <li key={a.id} className="flex items-start justify-between gap-4 px-5 py-4">
+                  <li key={a.id} className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4 sm:px-5">
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span
@@ -483,7 +483,7 @@ export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, 
                     <button
                       type="button"
                       onClick={() => handleMarkRead(a.id)}
-                      className="btn btn-sm shrink-0"
+                      className="btn btn-sm min-h-10 w-full shrink-0 sm:min-h-8 sm:w-auto"
                     >
                       รับทราบ
                     </button>

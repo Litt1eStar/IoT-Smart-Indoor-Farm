@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import type { ActuatorCommandRequest, OverviewResponse } from '../types';
 
@@ -78,8 +78,29 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
   } | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [countdownText, setCountdownText] = useState<string | null>(null);
+  const confirmBtnRef = useRef<HTMLButtonElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
 
   const act = overview.actuators;
+
+  useEffect(() => {
+    if (!pendingConflict) return;
+    confirmBtnRef.current?.focus({ preventScroll: true });
+    if (window.innerWidth >= 1024) {
+      confirmBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPendingConflict(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingConflict]);
+
+  useEffect(() => {
+    if (errorMsg) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errorMsg]);
 
   useEffect(() => {
     const update = () => {
@@ -155,7 +176,7 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
             <span className="chip chip-person">
               สั่งเอง กลับอัตโนมัติใน <span className="measured">{countdownText}</span>
             </span>
-            <button type="button" disabled={busy} onClick={returnToAuto} className="btn btn-sm">
+            <button type="button" disabled={busy} onClick={returnToAuto} className="btn btn-sm min-h-10 sm:min-h-8">
               กลับอัตโนมัติ
             </button>
           </div>
@@ -165,37 +186,62 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="border-b border-rule bg-bad-soft px-5 py-3 text-sm font-medium text-bad">
+        <div
+          ref={errorRef}
+          role="alert"
+          className="border-b border-rule bg-bad-soft px-5 py-3 text-sm font-medium text-bad"
+        >
           {errorMsg}
         </div>
       )}
 
-      {/* Stage conflict: a person has to decide */}
+      {/* Stage conflict: bottom sheet on mobile/tablet so it is immediately tappable, inline banner on desktop */}
       {pendingConflict && (
-        <div className="space-y-3 border-b border-rule bg-accent-soft px-5 py-4">
-          <div>
-            <p className="text-sm font-medium text-accent">คำสั่งขัดกับระยะการเติบโตปัจจุบัน</p>
-            <p className="mt-1 text-sm text-ink">{pendingConflict.warning}</p>
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setPendingConflict(null)}
+            className="fixed inset-0 z-[390] bg-paper/75 lg:hidden"
+          />
+          <div
+            role="alertdialog"
+            aria-labelledby="conflict-title"
+            aria-describedby="conflict-desc"
+            className="fixed inset-x-0 bottom-0 z-[400] space-y-3.5 border-t-2 border-accent bg-paper-2 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:static lg:z-auto lg:border-t-0 lg:border-b lg:border-rule lg:bg-accent-soft lg:px-5 lg:py-4"
+          >
+            <div>
+              <p id="conflict-title" className="text-base font-medium text-accent lg:text-sm">
+                คำสั่งขัดกับระยะการเติบโตปัจจุบัน
+              </p>
+              <p id="conflict-desc" className="mt-1 text-sm text-ink">
+                {pendingConflict.warning}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <button
+                ref={confirmBtnRef}
+                type="button"
+                disabled={busy}
+                onClick={() => sendCommand({ ...pendingConflict.cmd, forceOverride: true })}
+                className="btn btn-on-person min-h-12 w-full text-sm sm:min-h-11 sm:w-auto sm:px-5"
+              >
+                ยืนยันสั่งงานต่อ (Override 30 นาที)
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingConflict(null)}
+                className="btn min-h-12 w-full text-sm sm:min-h-11 sm:w-auto sm:px-5"
+              >
+                ยกเลิก
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => sendCommand({ ...pendingConflict.cmd, forceOverride: true })}
-              className="btn btn-sm btn-on-person"
-            >
-              ยืนยันสั่งงานต่อ (Override 30 นาที)
-            </button>
-            <button type="button" onClick={() => setPendingConflict(null)} className="btn btn-sm">
-              ยกเลิก
-            </button>
-          </div>
-        </div>
+        </>
       )}
 
       {/* The relay board: one channel per relay, as wired on the ESP32 */}
       <div className="p-4 sm:p-5">
-        <div className="board grid grid-cols-1 sm:grid-cols-[2fr_2fr_1fr]">
+        <div className="board grid grid-cols-1 md:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr]">
           <div className="board-group">
             <h3 className="board-group__head">ปั๊มน้ำ (รดจากด้านล่าง)</h3>
             <div className="grid grid-cols-2">
@@ -252,7 +298,7 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
             </div>
           </div>
 
-          <div className="board-group">
+          <div className="board-group md:col-span-2 lg:col-span-1">
             <h3 className="board-group__head">ไฟปลูกพืช</h3>
             <Channel
               relay="รีเลย์ไฟ"
@@ -269,14 +315,14 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
         </div>
 
         {/* Group actions */}
-        <div className="mt-4 flex flex-wrap items-center gap-3">
-          <label className="flex items-center gap-2 text-xs text-muted">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
+          <label className="flex items-center justify-between gap-2 text-xs text-muted sm:justify-start">
             ระยะเวลารดน้ำ
             <select
               aria-label="ระยะเวลารดน้ำ"
               value={pulseMs}
               onChange={(e) => setPulseMs(Number(e.target.value))}
-              className="measured h-10 rounded-pill px-2 text-sm"
+              className="measured min-h-11 flex-1 rounded-pill px-3 text-base sm:h-10 sm:min-h-0 sm:flex-none sm:px-2 sm:text-sm"
             >
               <option value={5000}>5 วินาที</option>
               <option value={10000}>10 วินาที</option>
@@ -287,7 +333,7 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
             type="button"
             disabled={busy || tankEmpty}
             onClick={() => sendCommand({ pump1: true, pump2: true, duration_ms: pulseMs })}
-            className="btn"
+            className="btn min-h-11 w-full sm:min-h-10 sm:w-auto"
           >
             รดน้ำพร้อมกันทั้ง 2 โซน (<span className="measured">{pulseMs / 1000}</span> วินาที)
           </button>
@@ -295,7 +341,7 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
             type="button"
             disabled={busy}
             onClick={() => sendCommand({ fan1: !(act.fan1 && act.fan2), fan2: !(act.fan1 && act.fan2) })}
-            className="btn"
+            className="btn min-h-11 w-full sm:min-h-10 sm:w-auto"
           >
             {act.fan1 && act.fan2 ? 'ปิดพัดลมทั้งหมด' : 'เปิดพัดลมทั้ง 2 ตัว'}
           </button>

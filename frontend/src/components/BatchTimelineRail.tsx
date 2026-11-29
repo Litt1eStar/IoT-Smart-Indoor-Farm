@@ -178,7 +178,10 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
 
       <div className="grid grid-cols-1 xl:grid-cols-[17rem_minmax(0,1fr)_20rem]">
         {/* 1. The six stages */}
-        <ol className="border-b border-rule p-3 xl:border-b-0 xl:border-r" aria-label="ขั้นตอนทั้ง 6 ของรอบ">
+        <ol
+          className="grid grid-cols-1 gap-1 border-b border-rule p-3 sm:grid-cols-2 lg:grid-cols-3 xl:block xl:border-b-0 xl:border-r"
+          aria-label="ขั้นตอนทั้ง 6 ของรอบ"
+        >
           {segs.map((seg) => {
             const s = seg.stage;
             const isSel = s.stageOrder === sel.stageOrder;
@@ -188,7 +191,7 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
                   type="button"
                   onClick={() => setSelectedOrder(s.stageOrder)}
                   aria-pressed={isSel}
-                  className={`grid w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-3 rounded-pill px-2 py-2.5 text-left transition-colors ${
+                  className={`grid min-h-11 w-full grid-cols-[2rem_minmax(0,1fr)] items-start gap-3 rounded-pill px-2 py-2.5 text-left transition-colors ${
                     isSel ? 'bg-paper' : 'hover:bg-paper'
                   }`}
                 >
@@ -240,65 +243,67 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
             <p className="text-xs text-muted">คลิกขั้นตอนเพื่อดูช่วงเวลาของขั้นตอนนั้น</p>
           </div>
 
-          <div
-            className="program grid gap-[3px]"
-            style={{ gridTemplateColumns: '4.75rem repeat(24, minmax(0, 1fr))' }}
-            role="img"
-            aria-label={`ตารางโปรแกรม ${nDays} วัน: ช่วงมืด ช่วงเปิดไฟ เวลารดน้ำ และเวลาปัจจุบัน`}
-          >
-            {/* hour ruler */}
-            <span />
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={`h${h}`} className="measured text-[10px] leading-4 text-muted">
-                {h % 6 === 0 ? String(h).padStart(2, '0') : ''}
-              </span>
-            ))}
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <div
+              className="program grid min-w-[30rem] gap-[3px] sm:min-w-0"
+              style={{ gridTemplateColumns: '4.75rem repeat(24, minmax(0, 1fr))' }}
+              role="img"
+              aria-label={`ตารางโปรแกรม ${nDays} วัน: ช่วงมืด ช่วงเปิดไฟ เวลารดน้ำ และเวลาปัจจุบัน`}
+            >
+              {/* hour ruler */}
+              <span />
+              {Array.from({ length: 24 }, (_, h) => (
+                <span key={`h${h}`} className="measured text-[10px] leading-4 text-muted">
+                  {h % 6 === 0 ? String(h).padStart(2, '0') : ''}
+                </span>
+              ))}
 
-            {Array.from({ length: nDays }, (_, d) => {
-              const dayStart = day0.getTime() + d * DAY;
-              const isToday = now >= dayStart && now < dayStart + DAY;
-              return [
-                <span
-                  key={`d${d}`}
-                  className={`flex items-center gap-1.5 pr-1 text-xs leading-none ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
-                >
-                  <span>
-                    วันที่ <span className="measured">{d + 1}</span>
-                  </span>
-                </span>,
-                ...Array.from({ length: 24 }, (_, h) => {
-                  const t = dayStart + h * HOUR;
-                  const seg = segAt(t + HOUR / 2);
-                  if (!seg) return <span key={`c${d}-${h}`} className="program-cell program-cell--out" />;
-                  const lit = isLit(seg.stage, h);
-                  const water = isWatering(seg, h, t);
-                  const isNow = now >= t && now < t + HOUR;
-                  const stageStart = seg.start >= t && seg.start < t + HOUR;
-                  const late = seg.overdue && t + HOUR / 2 >= seg.plannedEnd;
-                  const dim = seg.stage.stageOrder !== sel.stageOrder;
-                  return (
-                    <span
-                      key={`c${d}-${h}`}
-                      onClick={() => setSelectedOrder(seg.stage.stageOrder)}
-                      className={[
-                        'program-cell',
-                        lit ? 'program-cell--lit' : 'program-cell--dark',
-                        dim ? 'program-cell--dim' : '',
-                        isNow ? 'program-cell--now' : '',
-                        late ? 'program-cell--late' : '',
-                        stageStart
-                          ? seg.stage.stageType === 'human'
-                            ? 'program-cell--start-person'
-                            : 'program-cell--start-instrument'
-                          : '',
-                      ].join(' ')}
-                    >
-                      {water && <span className="program-water" />}
+              {Array.from({ length: nDays }, (_, d) => {
+                const dayStart = day0.getTime() + d * DAY;
+                const isToday = now >= dayStart && now < dayStart + DAY;
+                return [
+                  <span
+                    key={`d${d}`}
+                    className={`flex items-center gap-1.5 pr-1 text-xs leading-none ${isToday ? 'font-medium text-ink' : 'text-muted'}`}
+                  >
+                    <span>
+                      วันที่ <span className="measured">{d + 1}</span>
                     </span>
-                  );
-                }),
-              ];
-            })}
+                  </span>,
+                  ...Array.from({ length: 24 }, (_, h) => {
+                    const t = dayStart + h * HOUR;
+                    const seg = segAt(t + HOUR / 2);
+                    if (!seg) return <span key={`c${d}-${h}`} className="program-cell program-cell--out" />;
+                    const lit = isLit(seg.stage, h);
+                    const water = isWatering(seg, h, t);
+                    const isNow = now >= t && now < t + HOUR;
+                    const stageStart = seg.start >= t && seg.start < t + HOUR;
+                    const late = seg.overdue && t + HOUR / 2 >= seg.plannedEnd;
+                    const dim = seg.stage.stageOrder !== sel.stageOrder;
+                    return (
+                      <span
+                        key={`c${d}-${h}`}
+                        onClick={() => setSelectedOrder(seg.stage.stageOrder)}
+                        className={[
+                          'program-cell',
+                          lit ? 'program-cell--lit' : 'program-cell--dark',
+                          dim ? 'program-cell--dim' : '',
+                          isNow ? 'program-cell--now' : '',
+                          late ? 'program-cell--late' : '',
+                          stageStart
+                            ? seg.stage.stageType === 'human'
+                              ? 'program-cell--start-person'
+                              : 'program-cell--start-instrument'
+                            : '',
+                        ].join(' ')}
+                      >
+                        {water && <span className="program-water" />}
+                      </span>
+                    );
+                  }),
+                ];
+              })}
+            </div>
           </div>
 
           {/* legend */}
@@ -429,7 +434,7 @@ export function BatchTimelineRail({ overview, stageLogs, onGoToBatchTab }: Props
           )}
 
           {selected.state === 'active' && (
-            <button type="button" onClick={onGoToBatchTab} className="btn btn-primary w-full">
+            <button type="button" onClick={onGoToBatchTab} className="btn btn-primary min-h-11 w-full">
               จัดการขั้นตอนและบันทึกเหตุการณ์
             </button>
           )}

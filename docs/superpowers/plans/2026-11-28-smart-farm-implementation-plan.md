@@ -414,6 +414,16 @@ IoT-Final/
 
 ---
 
+### Task 4d: Mobile & Tablet Responsive Design + Stage-Conflict Bottom Sheet
+
+- [x] **Step 1: Compact mobile/tablet sticky header, touch-action targets, and responsive layouts**
+  - Modified `frontend/src/index.css`, `frontend/src/App.tsx`, `frontend/src/components/ActuatorControls.tsx`, `frontend/src/components/BatchTimelineRail.tsx`, `frontend/src/components/LiveOverview.tsx`, `frontend/src/components/BatchStepper.tsx`, `frontend/src/components/TelemetryCharts.tsx`, and `frontend/src/components/SystemHealth.tsx`.
+  - Stage-conflict confirmation (`role="alertdialog"`) opens as a fixed bottom sheet (`>= 48px` mobile / `>= 44px` tablet buttons) below `1024px` and inline banner on desktop, and the relay board switches to 2 columns on tablet (`md:grid-cols-2`) with `ไฟปลูกพืช` spanning full width below.
+- [x] **Step 2: Verify build, Hallmark `sloplint`, and 5-viewport headless browser checks**
+  - `npx tsc -b && npm run build` passed (`0` errors); `sloplint --scope app src` reported `0 FAIL, 0 WARN`; headless Edge verified `0px` horizontal overflow across all 4 tabs at `360×800`, `375×812`, `768×1024`, `1024×768`, and `1440×900`, plus in-viewport conflict sheet & override flow at `375×812`, `768×1024`, and `1440×900`.
+
+---
+
 ### Task 5: End-to-End Integration & Droplet-to-Pi Migration Script
 
 **Files:**

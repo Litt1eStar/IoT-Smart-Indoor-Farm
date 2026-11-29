@@ -125,12 +125,12 @@ export function TelemetryCharts({ overview, batches }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex w-full flex-wrap items-center justify-between gap-3 sm:w-auto">
           <select
             aria-label="เลือกรอบการปลูก"
             value={selectedBatchId ?? ''}
             onChange={(e) => setSelectedBatchId(e.target.value ? Number(e.target.value) : undefined)}
-            className="h-9 rounded-pill px-2.5 text-sm"
+            className="min-h-11 w-full rounded-pill px-3 text-base sm:h-9 sm:min-h-0 sm:w-auto sm:px-2.5 sm:text-sm"
           >
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -151,7 +151,7 @@ export function TelemetryCharts({ overview, batches }: Props) {
               onClick={() => setRange('24h')}
               aria-pressed={range === '24h'}
               aria-current={range === '24h' ? 'page' : undefined}
-              className="tab !min-h-9"
+              className="tab !min-h-10 sm:!min-h-9"
             >
               24 ชั่วโมง
             </button>
@@ -160,7 +160,7 @@ export function TelemetryCharts({ overview, batches }: Props) {
               onClick={() => setRange('batch')}
               aria-pressed={range === 'batch'}
               aria-current={range === 'batch' ? 'page' : undefined}
-              className="tab !min-h-9"
+              className="tab !min-h-10 sm:!min-h-9"
             >
               ทั้งรอบ
             </button>
