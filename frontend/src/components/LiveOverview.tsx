@@ -1,24 +1,21 @@
-import { useState } from 'react';
-import {
-  AlertTriangle,
-  BellOff,
-  CheckCircle2,
-  Droplets,
-  PlusCircle,
-  ShieldAlert,
-  Thermometer,
-  Wind,
-} from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { api } from '../api';
-import type { OverviewResponse, PlantProfile } from '../types';
+import { TRACE_MAX_POINTS } from '../types';
+import type { BatchStageLog, OverviewResponse, PlantProfile, TracePoint } from '../types';
 import { BatchTimelineRail } from './BatchTimelineRail';
 
 interface Props {
   overview: OverviewResponse;
   profiles: PlantProfile[];
+  trace: TracePoint[];
+  stageLogs: BatchStageLog[];
   onRefresh: () => Promise<void>;
   onGoToBatchTab: () => void;
+  controls: ReactNode;
 }
+
+/** Target VPD band for sunflower microgreens, as drawn on the batch charts. */
+const VPD_TARGET: [number, number] = [0.4, 1.2];
 
 function formatThaiDateTime(iso: string | null): string {
   if (!iso) return 'ไม่มีข้อมูล';
@@ -28,25 +25,132 @@ function formatThaiDateTime(iso: string | null): string {
   });
 }
 
+function formatThaiTime(iso: string | null): string {
+  if (!iso) return '--:--';
+  return new Date(iso).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 function getRangeBadge(
   value: number | null,
   min: number | undefined,
   max: number | undefined
 ): { label: string; cls: string } {
   if (value === null || min === undefined || max === undefined) {
-    return { label: 'รอข้อมูล', cls: 'bg-paper-3 text-muted' };
+    return { label: 'รอข้อมูล', cls: '' };
   }
-  if (value < min) return { label: 'ต่ำไป', cls: 'bg-warn-soft text-warn' };
-  if (value > max) return { label: 'สูงไป', cls: 'bg-danger-soft text-danger' };
-  return { label: 'อยู่ในช่วง', cls: 'bg-ok-soft text-ok' };
+  if (value < min) return { label: 'ต่ำไป', cls: 'chip-bad' };
+  if (value > max) return { label: 'สูงไป', cls: 'chip-bad' };
+  return { label: 'อยู่ในช่วง', cls: 'chip-ok' };
 }
 
-function clampPct(val: number, min: number, max: number): number {
-  if (max <= min) return 0;
-  return Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
+function fmt(v: number | null | undefined, digits: number): string | null {
+  return v !== null && v !== undefined && Number.isFinite(v) ? v.toFixed(digits) : null;
 }
 
-export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: Props) {
+/* ------------------------------------------------------------------ */
+/* Live strip-chart trace: the last ~5 minutes of the 2 s stream,      */
+/* newest sample on the right edge, the target band behind it.        */
+/* ------------------------------------------------------------------ */
+
+const TRACE_W = 300;
+const TRACE_H = 72;
+
+function LiveTrace({
+  series,
+  band,
+  emptyText,
+  label,
+}: {
+  series: Array<number | null>;
+  band: [number, number] | null;
+  emptyText: string;
+  label: string;
+}) {
+  const pts = series
+    .map((v, i) => ({ v, i }))
+    .filter((p): p is { v: number; i: number } => p.v !== null && Number.isFinite(p.v));
+
+  if (pts.length < 2) {
+    return (
+      <div className="well flex h-[72px] items-center px-3 text-xs text-muted">{emptyText}</div>
+    );
+  }
+
+  const values = pts.map((p) => p.v);
+  let lo = Math.min(...values, band ? band[0] : Infinity);
+  let hi = Math.max(...values, band ? band[1] : -Infinity);
+  const pad = Math.max((hi - lo) * 0.12, 0.05);
+  lo -= pad;
+  hi += pad;
+
+  const step = TRACE_W / (TRACE_MAX_POINTS - 1);
+  const n = series.length;
+  const x = (i: number) => TRACE_W - (n - 1 - i) * step;
+  const y = (v: number) => TRACE_H - ((v - lo) / (hi - lo)) * TRACE_H;
+
+  const line = pts.map((p, k) => `${k === 0 ? 'M' : 'L'}${x(p.i).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(pts[pts.length - 1].i).toFixed(1)},${TRACE_H} L${x(pts[0].i).toFixed(1)},${TRACE_H} Z`;
+
+  return (
+    <div className="well overflow-hidden">
+      <svg
+        viewBox={`0 0 ${TRACE_W} ${TRACE_H}`}
+        preserveAspectRatio="none"
+        className="h-[72px] w-full"
+        role="img"
+        aria-label={label}
+      >
+        {band && (
+          <>
+            <rect
+              className="trace-band"
+              x={0}
+              width={TRACE_W}
+              y={y(band[1])}
+              height={Math.max(0, y(band[0]) - y(band[1]))}
+            />
+            <line className="trace-band-edge" x1={0} x2={TRACE_W} y1={y(band[1])} y2={y(band[1])} />
+            <line className="trace-band-edge" x1={0} x2={TRACE_W} y1={y(band[0])} y2={y(band[0])} />
+          </>
+        )}
+        <path className="trace-fill" d={area} />
+        <path className="trace-line" d={line} />
+      </svg>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function Reading({
+  label,
+  value,
+  unit,
+  chip,
+  children,
+}: {
+  label: string;
+  value: string | null;
+  unit: string;
+  chip: { label: string; cls: string };
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-4 p-5 xl:p-6">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="label">{label}</h3>
+        <span className={`chip ${chip.cls}`}>{chip.label}</span>
+      </div>
+      <p className="reading">
+        {value ?? '--'}
+        <span className="reading-unit">{unit}</span>
+      </p>
+      {children}
+    </div>
+  );
+}
+
+export function LiveOverview({ overview, profiles, trace, stageLogs, onRefresh, onGoToBatchTab, controls }: Props) {
   const [seedWeightG, setSeedWeightG] = useState('140');
   const [startingBatch, setStartingBatch] = useState(false);
   const [refilling, setRefilling] = useState(false);
@@ -54,6 +158,8 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
 
   const tel = overview.telemetry;
   const stage = overview.activeBatch?.currentStage ?? null;
+  const online = overview.actuators.esp32Online;
+  const waterPresent = overview.water.waterPresent;
 
   const tempBadge = getRangeBadge(tel?.tAvg ?? null, stage?.tempMinC, stage?.tempMaxC);
   const rhBadge = getRangeBadge(tel?.hAvg ?? null, stage?.rhMinPct, stage?.rhMaxPct);
@@ -110,309 +216,261 @@ export function LiveOverview({ overview, profiles, onRefresh, onGoToBatchTab }: 
 
   const moldLabel =
     tel?.moldRisk === 'high'
-      ? { text: 'เสี่ยงเชื้อราสูง', cls: 'bg-danger-soft text-danger', level: 3 }
+      ? { label: 'เสี่ยงเชื้อราสูง', cls: 'chip-bad' }
       : tel?.moldRisk === 'medium'
-      ? { text: 'เฝ้าระวังความชื้น', cls: 'bg-warn-soft text-warn', level: 2 }
-      : { text: 'ความเสี่ยงต่ำ', cls: 'bg-ok-soft text-ok', level: 1 };
+      ? { label: 'เฝ้าระวังความชื้น', cls: 'chip-bad' }
+      : { label: 'ความเสี่ยงต่ำ', cls: 'chip-ok' };
 
-  const tempMinBand = stage ? clampPct(stage.tempMinC, 15, 38) : 30;
-  const tempMaxBand = stage ? clampPct(stage.tempMaxC, 15, 38) : 60;
-  const tempPin = tel?.tAvg !== null && tel?.tAvg !== undefined ? clampPct(tel.tAvg, 15, 38) : null;
+  const traceEmpty = online
+    ? 'กำลังรอค่าสดจาก ESP32…'
+    : `ไม่มีค่าสดจาก ESP32 ตั้งแต่ ${formatThaiTime(overview.actuators.lastSeenAt)}`;
 
-  const rhMinBand = stage ? clampPct(stage.rhMinPct, 30, 100) : 30;
-  const rhMaxBand = stage ? clampPct(stage.rhMaxPct, 30, 100) : 65;
-  const rhPin = tel?.hAvg !== null && tel?.hAvg !== undefined ? clampPct(tel.hAvg, 30, 100) : null;
+  /* Conditions that need someone now, loudest thing on the page. */
+  const alarms: Array<{ title: string; detail: string }> = [];
+  if (!online) {
+    alarms.push({
+      title: 'ESP32 ออฟไลน์',
+      detail: `ไม่มีข้อมูลใหม่จากชั้นวางตั้งแต่ ${formatThaiDateTime(overview.actuators.lastSeenAt)} ค่าที่แสดงอยู่เป็นค่าล่าสุดที่ได้รับ`,
+    });
+  }
+  if (!waterPresent) {
+    alarms.push({
+      title: 'ถังน้ำสำรองหมด',
+      detail: 'ระบบตัดปั๊มอัตโนมัติ ปั๊มทั้ง 2 ตัวจะไม่ทำงานจนกว่าจะเติมน้ำ',
+    });
+  }
+  if (tel && (!tel.dht1Ok || !tel.dht2Ok)) {
+    alarms.push({
+      title: `DHT22 ${!tel.dht1Ok && !tel.dht2Ok ? 'ทั้ง 2 จุด' : !tel.dht1Ok ? '#1 ถาดเพาะ' : '#2 ด้านบน'} อ่านค่าไม่ได้`,
+      detail: 'ค่าเฉลี่ยคำนวณจากเซนเซอร์ที่ยังอ่านได้เท่านั้น',
+    });
+  }
 
   return (
-    <div className="space-y-6">
-      {/* 1. Hero: Live Hybrid 6-Stage Batch Status Timeline OR Start Launchpad */}
-      {overview.activeBatch ? (
-        <BatchTimelineRail overview={overview} onGoToBatchTab={onGoToBatchTab} />
-      ) : (
-        <section className="rounded-2xl bg-yellow-soft p-6">
-          <form
-            onSubmit={handleStartBatch}
-            className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between"
-          >
-            <div className="space-y-1.5">
-              <h2 className="font-display text-xl font-bold text-ink">
-                พร้อมเริ่มรอบการปลูกต้นอ่อนทานตะวันใหม่
-              </h2>
-              <p className="text-sm text-ink-2">
-                กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
-              </p>
-              {errMsg && <p className="text-sm font-medium text-danger">{errMsg}</p>}
+    <div className="space-y-8">
+      {alarms.length > 0 && (
+        <section
+          aria-label="สิ่งที่ต้องแก้ไขตอนนี้"
+          role="status"
+          className="panels border-bad bg-bad"
+          style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, 20rem), 1fr))` }}
+        >
+          {alarms.map((a) => (
+            <div key={a.title} className="!bg-bad-soft px-5 py-4">
+              <p className="text-lg font-medium text-bad">{a.title}</p>
+              <p className="mt-1 text-sm text-ink-2">{a.detail}</p>
             </div>
-
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="block text-sm">
-                <span className="mb-1 block text-xs font-medium text-ink-2">
-                  น้ำหนักเมล็ดแห้ง (กรัม)
-                </span>
-                <input
-                  type="number"
-                  name="seedWeightG"
-                  min={20}
-                  max={500}
-                  step="1"
-                  value={seedWeightG}
-                  onChange={(e) => setSeedWeightG(e.target.value)}
-                  className="h-10 w-36 rounded-pill bg-paper-2 px-4 font-mono text-sm text-ink tabular-nums"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={startingBatch}
-                className="inline-flex h-10 items-center gap-2 whitespace-nowrap rounded-pill bg-accent px-5 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
-              >
-                <PlusCircle className="h-4 w-4" aria-hidden="true" />
-                {startingBatch ? 'กำลังเริ่มรอบ…' : 'เริ่มรอบต้นอ่อนทานตะวัน'}
-              </button>
-            </div>
-          </form>
+          ))}
         </section>
       )}
 
-      {errMsg && overview.activeBatch && (
-        <div className="rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+      {errMsg && (
+        <div role="alert" className="panel border-bad bg-bad-soft px-4 py-3 text-sm font-medium text-bad">
           {errMsg}
         </div>
       )}
 
-      {/* 2. Visual Comfort-Band Sensor Gauges (4-col open daylight island, zero nested cards) */}
-      <section
-        aria-label="ค่าเซนเซอร์และช่วงเหมาะสมแบบเรียลไทม์"
-        className="surface-elevated grid grid-cols-1 divide-y divide-rule rounded-2xl sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0"
-      >
-        {/* Temperature Gauge */}
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Thermometer className="h-4 w-4 text-kmutt-orange" aria-hidden="true" />
-              อุณหภูมิเฉลี่ย
+      {/* The lead: four live readings, each with its trace */}
+      <section aria-labelledby="readings-head" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+          <h2 id="readings-head" className="text-xl text-ink">
+            สภาพอากาศในชั้นวาง
+          </h2>
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <svg width="18" height="6" aria-hidden="true">
+                <line x1="0" x2="18" y1="3" y2="3" stroke="var(--color-cool)" strokeWidth="2" />
+              </svg>
+              ค่าสด 5 นาทีล่าสุด
             </span>
-            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${tempBadge.cls}`}>
-              {tempBadge.label}
-            </span>
-          </div>
-
-          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
-            {tel?.tAvg !== null && tel?.tAvg !== undefined ? `${tel.tAvg.toFixed(1)} °C` : '--'}
-          </p>
-
-          {/* Comfort-Band Range Bar (15°C to 38°C) */}
-          <div className="relative mt-3 h-2 w-full rounded-pill bg-paper-3">
-            <div
-              className="absolute top-0 h-full rounded-pill bg-ok-soft"
-              style={{
-                left: `${tempMinBand}%`,
-                width: `${Math.max(4, tempMaxBand - tempMinBand)}%`,
-              }}
-            />
-            {tempPin !== null && (
-              <div
-                className="absolute -top-1 h-4 w-2 -translate-x-1/2 rounded-pill bg-kmutt-orange"
-                style={{ left: `${tempPin}%` }}
+            <span className="inline-flex items-center gap-1.5">
+              <span
+                className="inline-block h-2.5 w-4 rounded-sm"
+                style={{
+                  background: 'var(--color-ok-soft)',
+                  border: '1px solid color-mix(in oklab, var(--color-ok) 45%, transparent)',
+                }}
+                aria-hidden="true"
               />
-            )}
-          </div>
-
-          <p className="mt-2.5 text-xs text-muted tabular-nums">
-            ถาดเพาะ #1: <span className="font-mono">{tel?.t1 !== null && tel?.t1 !== undefined ? `${tel.t1.toFixed(1)}°` : 'ERR'}</span> | ด้านบน #2:{' '}
-            <span className="font-mono">{tel?.t2 !== null && tel?.t2 !== undefined ? `${tel.t2.toFixed(1)}°` : 'ERR'}</span>
+              ช่วงเหมาะสมของขั้นตอนนี้
+            </span>
           </p>
         </div>
 
-        {/* Humidity Gauge */}
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Wind className="h-4 w-4 text-water" aria-hidden="true" />
-              ความชื้นสัมพัทธ์
-            </span>
-            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${rhBadge.cls}`}>
-              {rhBadge.label}
-            </span>
-          </div>
-
-          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
-            {tel?.hAvg !== null && tel?.hAvg !== undefined ? `${tel.hAvg.toFixed(1)} %` : '--'}
-          </p>
-
-          {/* Comfort-Band Range Bar (30% to 100%) */}
-          <div className="relative mt-3 h-2 w-full rounded-pill bg-paper-3">
-            <div
-              className="absolute top-0 h-full rounded-pill bg-ok-soft"
-              style={{
-                left: `${rhMinBand}%`,
-                width: `${Math.max(4, rhMaxBand - rhMinBand)}%`,
-              }}
+        <div className="panels grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+          <Reading label="อุณหภูมิเฉลี่ย" value={fmt(tel?.tAvg, 1)} unit="°C" chip={tempBadge}>
+            <LiveTrace
+              series={trace.map((p) => p.tAvg)}
+              band={stage ? [stage.tempMinC, stage.tempMaxC] : null}
+              emptyText={traceEmpty}
+              label="กราฟอุณหภูมิสด 5 นาทีล่าสุด"
             />
-            {rhPin !== null && (
-              <div
-                className="absolute -top-1 h-4 w-2 -translate-x-1/2 rounded-pill bg-water"
-                style={{ left: `${rhPin}%` }}
-              />
-            )}
-          </div>
+            <p className="text-xs text-muted">
+              ถาดเพาะ #1 <span className="measured text-ink-2">{fmt(tel?.t1, 1) ?? 'ERR'}°</span>
+              <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+              ด้านบน #2 <span className="measured text-ink-2">{fmt(tel?.t2, 1) ?? 'ERR'}°</span>
+            </p>
+          </Reading>
 
-          <p className="mt-2.5 text-xs text-muted tabular-nums">
-            ถาดเพาะ #1: <span className="font-mono">{tel?.h1 !== null && tel?.h1 !== undefined ? `${tel.h1.toFixed(1)}%` : 'ERR'}</span> | ด้านบน #2:{' '}
-            <span className="font-mono">{tel?.h2 !== null && tel?.h2 !== undefined ? `${tel.h2.toFixed(1)}%` : 'ERR'}</span>
-          </p>
-        </div>
+          <Reading label="ความชื้นสัมพัทธ์" value={fmt(tel?.hAvg, 1)} unit="%" chip={rhBadge}>
+            <LiveTrace
+              series={trace.map((p) => p.hAvg)}
+              band={stage ? [stage.rhMinPct, stage.rhMaxPct] : null}
+              emptyText={traceEmpty}
+              label="กราฟความชื้นสด 5 นาทีล่าสุด"
+            />
+            <p className="text-xs text-muted">
+              ถาดเพาะ #1 <span className="measured text-ink-2">{fmt(tel?.h1, 1) ?? 'ERR'}%</span>
+              <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+              ด้านบน #2 <span className="measured text-ink-2">{fmt(tel?.h2, 1) ?? 'ERR'}%</span>
+            </p>
+          </Reading>
 
-        {/* VPD & 3-Step Mold Risk */}
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <ShieldAlert className="h-4 w-4 text-warn" aria-hidden="true" />
-              VPD และเชื้อรา
-            </span>
-            <span className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${moldLabel.cls}`}>
-              {moldLabel.text}
-            </span>
-          </div>
+          <Reading label="VPD และเชื้อรา" value={fmt(tel?.vpdKpa, 2)} unit="kPa" chip={moldLabel}>
+            <LiveTrace
+              series={trace.map((p) => p.vpdKpa)}
+              band={VPD_TARGET}
+              emptyText={traceEmpty}
+              label="กราฟ VPD สด 5 นาทีล่าสุด"
+            />
+            <p className="text-xs text-muted">
+              จุดน้ำค้าง <span className="measured text-ink-2">{fmt(tel?.dewPointC, 1) ?? '--'} °C</span>
+            </p>
+          </Reading>
 
-          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
-            {tel?.vpdKpa !== null && tel?.vpdKpa !== undefined ? `${tel.vpdKpa.toFixed(2)} kPa` : '--'}
-          </p>
-
-          <div className="mt-3 grid grid-cols-3 gap-1.5" aria-hidden="true">
-            <div className={`h-2 rounded-pill ${moldLabel.level >= 1 ? 'bg-ok' : 'bg-paper-3'}`} />
-            <div className={`h-2 rounded-pill ${moldLabel.level >= 2 ? 'bg-warn' : 'bg-paper-3'}`} />
-            <div className={`h-2 rounded-pill ${moldLabel.level >= 3 ? 'bg-danger' : 'bg-paper-3'}`} />
-          </div>
-
-          <p className="mt-2.5 text-xs text-muted tabular-nums">
-            จุดน้ำค้าง:{' '}
-            <span className="font-mono">
-              {tel?.dewPointC !== null && tel?.dewPointC !== undefined
-                ? `${tel.dewPointC.toFixed(1)} °C`
-                : '--'}
-            </span>
-          </p>
-        </div>
-
-        {/* Water Tank Gauge */}
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-medium text-muted">
-              <Droplets className="h-4 w-4 text-water" aria-hidden="true" />
-              ถังน้ำสำรอง
-            </span>
-            <span
-              className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
-                overview.water.status === 'empty'
-                  ? 'bg-danger-soft text-danger'
-                  : overview.water.status === 'nearly_empty'
-                  ? 'bg-warn-soft text-warn'
-                  : 'bg-ok-soft text-ok'
+          {/* Water: the XKC-Y25-V reports only water / no water, so it is shown as that */}
+          <div className="flex flex-col gap-4 p-5 xl:p-6">
+            <div className="flex items-start justify-between gap-2">
+              <h3 className="label">ถังน้ำสำรอง</h3>
+              <span className={`chip ${waterPresent ? 'chip-ok' : 'chip-bad'}`}>
+                {waterPresent ? 'พร้อมรดน้ำ' : 'ตัดปั๊มอัตโนมัติ'}
+              </span>
+            </div>
+            <p
+              className={`font-display text-[length:var(--text-reading)] font-medium leading-none tracking-[-0.03em] ${
+                waterPresent ? 'text-ink' : 'text-bad'
               }`}
             >
-              {overview.water.status === 'empty'
-                ? 'น้ำหมด (ตัดปั๊ม)'
-                : overview.water.status === 'nearly_empty'
-                ? 'น้ำใกล้หมด'
-                : 'มีน้ำพร้อมใช้'}
-            </span>
+              {waterPresent ? 'มีน้ำ' : 'น้ำหมด'}
+            </p>
+            <div className="well flex h-[72px] flex-col justify-center gap-0.5 px-3 text-xs">
+              <span className="text-muted">เซนเซอร์ระดับน้ำ XKC-Y25-V</span>
+              <span className="text-ink-2">
+                {waterPresent ? 'ตรวจพบน้ำในถัง' : 'ไม่พบน้ำในถัง'}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted">
+                รดน้ำล่าสุด{' '}
+                <span className="measured text-ink-2">
+                  {formatThaiTime(overview.todayStats.lastWateredAt)}
+                </span>
+              </p>
+              <button
+                type="button"
+                disabled={refilling}
+                onClick={handleRefill}
+                className="btn btn-sm"
+              >
+                {refilling ? 'กำลังบันทึก…' : 'บันทึกว่าเติมน้ำแล้ว'}
+              </button>
+            </div>
           </div>
-
-          <p className="mt-2 font-display text-3xl font-bold text-ink tabular-nums">
-            {overview.water.remainingPercent}%
-          </p>
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-pill bg-paper-3">
-            <div
-              className={`scale-bar-fill h-full w-full rounded-pill ${
-                overview.water.status === 'empty'
-                  ? 'bg-danger'
-                  : overview.water.status === 'nearly_empty'
-                  ? 'bg-warn'
-                  : 'bg-water'
-              }`}
-              style={{
-                transform: `scaleX(${Math.max(0, Math.min(100, overview.water.remainingPercent)) / 100})`,
-              }}
-            />
-          </div>
-
-          <button
-            type="button"
-            disabled={refilling}
-            onClick={handleRefill}
-            className="mt-3 h-8 w-full whitespace-nowrap rounded-pill bg-paper-3 px-3 text-xs font-medium text-ink transition-colors hover:bg-rule"
-          >
-            {refilling ? 'กำลังบันทึก…' : 'เติมน้ำเต็มถัง (รีเซ็ตตัวนับ)'}
-          </button>
         </div>
       </section>
 
-      {/* 3. Compact Smart Alerts Strip */}
-      {overview.unreadAlerts.length === 0 ? (
-        <div className="flex items-center gap-2.5 rounded-2xl bg-ok-soft px-4 py-3 text-sm font-medium text-ok">
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>ไม่มีการแจ้งเตือนค้างอยู่ สภาพแวดล้อมและอุปกรณ์ทำงานปกติ</span>
-        </div>
-      ) : (
-        <section className="surface-elevated rounded-2xl p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="flex items-center gap-2 font-display text-base font-bold text-ink">
-              <AlertTriangle className="h-4 w-4 text-warn" aria-hidden="true" />
-              การแจ้งเตือนที่ยังไม่อ่าน ({overview.unreadAlerts.length})
-            </h3>
-            <button
-              type="button"
-              onClick={handleMarkAllRead}
-              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-pill bg-paper-3 px-3.5 text-xs font-medium text-ink-2 transition-colors hover:bg-rule hover:text-ink"
-            >
-              <BellOff className="h-3.5 w-3.5" aria-hidden="true" />
-              อ่านทั้งหมดแล้ว
-            </button>
-          </div>
-
-          <ul className="divide-y divide-rule">
-            {overview.unreadAlerts.map((a) => (
-              <li
-                key={a.id}
-                className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
-                        a.severity === 'critical'
-                          ? 'bg-danger-soft text-danger'
-                          : a.severity === 'warning'
-                          ? 'bg-warn-soft text-warn'
-                          : 'bg-accent-soft text-accent'
-                      }`}
-                    >
-                      {a.severity === 'critical'
-                        ? 'วิกฤต'
-                        : a.severity === 'warning'
-                        ? 'เตือน'
-                        : 'แจ้งข้อมูล'}
-                    </span>
-                    <span className="text-sm font-medium text-ink">{a.title}</span>
-                    <span className="font-mono text-xs text-muted tabular-nums">
-                      {formatThaiDateTime(a.created_at)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-muted">{a.message}</p>
+          {overview.activeBatch ? (
+            <BatchTimelineRail overview={overview} stageLogs={stageLogs} onGoToBatchTab={onGoToBatchTab} />
+          ) : (
+            <section className="panel p-6">
+              <form onSubmit={handleStartBatch} className="space-y-5">
+                <div className="space-y-1.5">
+                  <h2 className="text-xl text-ink">พร้อมเริ่มรอบการปลูกต้นอ่อนทานตะวันใหม่</h2>
+                  <p className="text-sm text-muted">
+                    กรอกน้ำหนักเมล็ดแห้งเริ่มต้น (แนะนำ 120 ถึง 150 กรัมต่อถาด 50 ซม.) เพื่อเปิดไทม์ไลน์ 6 ขั้นตอนอัตโนมัติ
+                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleMarkRead(a.id)}
-                  className="h-9 shrink-0 whitespace-nowrap rounded-pill bg-paper-3 px-4 text-xs font-medium text-ink transition-colors hover:bg-rule"
-                >
-                  รับทราบ
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="block">
+                    <span className="label mb-1.5 block">น้ำหนักเมล็ดแห้ง (กรัม)</span>
+                    <input
+                      type="number"
+                      name="seedWeightG"
+                      inputMode="numeric"
+                      min={20}
+                      max={500}
+                      step="1"
+                      value={seedWeightG}
+                      onChange={(e) => setSeedWeightG(e.target.value)}
+                      className="measured h-10 w-36 rounded-pill px-3 text-sm"
+                    />
+                  </label>
+                  <button type="submit" disabled={startingBatch} className="btn btn-primary">
+                    {startingBatch ? 'กำลังเริ่มรอบ…' : 'เริ่มรอบต้นอ่อนทานตะวัน'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
+        <div className="min-w-0 xl:col-span-8">{controls}</div>
+        <div className="min-w-0 xl:col-span-4">
+          <section aria-labelledby="alerts-head" className="panel">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule px-5 py-4">
+              <h2 id="alerts-head" className="text-lg text-ink">
+                การแจ้งเตือนที่ยังไม่อ่าน{' '}
+                <span className="measured text-muted">({overview.unreadAlerts.length})</span>
+              </h2>
+              {overview.unreadAlerts.length > 0 && (
+                <button type="button" onClick={handleMarkAllRead} className="btn btn-sm">
+                  อ่านทั้งหมดแล้ว
                 </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+              )}
+            </div>
+
+            {overview.unreadAlerts.length === 0 ? (
+              <p className="px-5 py-4 text-sm text-muted">
+                ไม่มีการแจ้งเตือนค้างอยู่ สภาพแวดล้อมและอุปกรณ์ทำงานปกติ
+              </p>
+            ) : (
+              <ul className="divide-y divide-rule">
+                {overview.unreadAlerts.map((a) => (
+                  <li key={a.id} className="flex items-start justify-between gap-4 px-5 py-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span
+                          className={`chip ${
+                            a.severity === 'critical' || a.severity === 'warning' ? 'chip-bad' : ''
+                          }`}
+                        >
+                          {a.severity === 'critical'
+                            ? 'วิกฤต'
+                            : a.severity === 'warning'
+                            ? 'เตือน'
+                            : 'แจ้งข้อมูล'}
+                        </span>
+                        <span className="measured text-xs text-muted">
+                          {formatThaiDateTime(a.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-sm font-medium text-ink">{a.title}</p>
+                      <p className="text-sm text-muted">{a.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleMarkRead(a.id)}
+                      className="btn btn-sm shrink-0"
+                    >
+                      รับทราบ
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

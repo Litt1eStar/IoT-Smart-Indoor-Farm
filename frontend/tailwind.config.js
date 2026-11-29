@@ -30,6 +30,10 @@ export default {
         danger: 'var(--color-danger)',
         'danger-soft': 'var(--color-danger-soft)',
         focus: 'var(--color-focus)',
+        cool: 'var(--color-cool)',
+        'cool-soft': 'var(--color-cool-soft)',
+        bad: 'var(--color-bad)',
+        'bad-soft': 'var(--color-bad-soft)',
       },
       fontFamily: {
         display: ['var(--font-display)'],

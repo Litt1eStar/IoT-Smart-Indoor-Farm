@@ -1,11 +1,72 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Clock, Droplet, Fan, Lightbulb, RotateCcw } from 'lucide-react';
 import { api } from '../api';
 import type { ActuatorCommandRequest, OverviewResponse } from '../types';
 
 interface Props {
   overview: OverviewResponse;
   onRefresh: () => Promise<void>;
+}
+
+/** One relay channel on the board: what it is wired to, its switch, and who switched it. */
+function Channel({
+  relay,
+  gpio,
+  name,
+  sub,
+  on,
+  person,
+  disabled,
+  locked,
+  onToggle,
+}: {
+  relay: string;
+  gpio: number;
+  name: string;
+  sub: string;
+  on: boolean;
+  person: boolean;
+  disabled: boolean;
+  locked: boolean;
+  onToggle: () => void;
+}) {
+  const toneCls = person ? 'channel--person' : 'channel--instrument';
+  return (
+    <div className={`channel ${on ? `channel--on ${toneCls}` : ''} ${locked ? 'channel--locked' : ''}`}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="measured text-xs text-ink-2">{relay}</span>
+        <span className="measured text-[11px] text-muted">GPIO {gpio}</span>
+      </div>
+
+      <div className="min-h-[2.75rem]">
+        <p className="text-base leading-tight text-ink">{name}</p>
+        <p className="text-xs text-muted">{sub}</p>
+      </div>
+
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label={`${name} ${sub}`}
+        disabled={disabled}
+        onClick={onToggle}
+        className="relay-switch"
+      >
+        <span className="relay-switch__thumb">{on ? 'เปิด' : 'ปิด'}</span>
+      </button>
+
+      <span className="run-bar" aria-hidden="true">
+        <span className="run-bar__flow" />
+      </span>
+
+      <span
+        className={`chip w-full justify-center ${
+          locked ? 'chip-bad' : on ? (person ? 'chip-person' : 'chip-instrument') : ''
+        }`}
+      >
+        {locked ? 'ล็อก ถังน้ำหมด' : on ? (person ? 'ทำงาน สั่งเอง' : 'ทำงาน อัตโนมัติ') : 'หยุด'}
+      </span>
+    </div>
+  );
 }
 
 export function ActuatorControls({ overview, onRefresh }: Props) {
@@ -62,215 +123,187 @@ export function ActuatorControls({ overview, onRefresh }: Props) {
     }
   }
 
+  const overrideActive = countdownText !== null;
+  const tankEmpty = !overview.water.waterPresent;
+
+  async function returnToAuto() {
+    setErrorMsg(null);
+    setBusy(true);
+    try {
+      await api.returnToAutoMode();
+      await onRefresh();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'ไม่สามารถกลับโหมดอัตโนมัติได้');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <section className="rounded-2xl bg-paper-3 p-5 sm:p-6">
-      <div className="flex flex-col gap-3 border-b border-rule-2 pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-display text-lg font-bold text-ink">
-            ควบคุมอุปกรณ์ (Manual Override)
+    <section aria-labelledby="controls-head" className="panel">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-rule px-5 py-4">
+        <div className="space-y-1">
+          <h2 id="controls-head" className="text-lg text-ink">
+            ควบคุมอุปกรณ์
           </h2>
-          <p className="text-xs text-muted">
+          <p className="max-w-[60ch] text-xs text-muted">
             การสั่งงานด้วยตนเองคงอยู่ 30 นาทีแล้วกลับอัตโนมัติ (ปั๊มน้ำทำงานเป็นรอบเวลาเพื่อความปลอดภัย)
           </p>
         </div>
-
-        {countdownText ? (
-          <div className="flex flex-wrap items-center gap-2 rounded-pill bg-warn-soft px-3.5 py-1.5 text-xs font-medium text-warn">
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="font-mono tabular-nums">
-              โหมดสั่งเอง (กลับอัตโนมัติใน {countdownText})
+        {overrideActive ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="chip chip-person">
+              สั่งเอง กลับอัตโนมัติใน <span className="measured">{countdownText}</span>
             </span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={async () => {
-                setErrorMsg(null);
-                setBusy(true);
-                try {
-                  await api.returnToAutoMode();
-                  await onRefresh();
-                } catch (err: any) {
-                  setErrorMsg(err.message || 'ไม่สามารถกลับโหมดอัตโนมัติได้');
-                } finally {
-                  setBusy(false);
-                }
-              }}
-              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-pill bg-paper-2 px-3 text-xs font-medium text-ink transition-colors hover:bg-paper"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <button type="button" disabled={busy} onClick={returnToAuto} className="btn btn-sm">
               กลับอัตโนมัติ
             </button>
           </div>
         ) : (
-          <span className="rounded-pill bg-ok-soft px-3.5 py-1.5 text-xs font-medium text-ok">
-            โหมดควบคุมอัตโนมัติทำงานอยู่
-          </span>
+          <span className="chip chip-instrument">โหมดควบคุมอัตโนมัติทำงานอยู่</span>
         )}
       </div>
 
       {errorMsg && (
-        <div className="mt-4 flex items-center gap-2 rounded-xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <div role="alert" className="border-b border-rule bg-bad-soft px-5 py-3 text-sm font-medium text-bad">
           {errorMsg}
         </div>
       )}
 
-      {/* Stage Conflict Confirmation Banner */}
+      {/* Stage conflict: a person has to decide */}
       {pendingConflict && (
-        <div className="mt-4 rounded-xl bg-warn-soft p-4">
-          <p className="text-sm font-bold text-warn">คำสั่งขัดกับระยะการเติบโตปัจจุบัน</p>
-          <p className="mt-1 text-sm text-ink">{pendingConflict.warning}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
+        <div className="space-y-3 border-b border-rule bg-accent-soft px-5 py-4">
+          <div>
+            <p className="text-sm font-medium text-accent">คำสั่งขัดกับระยะการเติบโตปัจจุบัน</p>
+            <p className="mt-1 text-sm text-ink">{pendingConflict.warning}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={busy}
               onClick={() => sendCommand({ ...pendingConflict.cmd, forceOverride: true })}
-              className="h-9 whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-warn transition-colors hover:bg-paper"
+              className="btn btn-sm btn-on-person"
             >
               ยืนยันสั่งงานต่อ (Override 30 นาที)
             </button>
-            <button
-              type="button"
-              onClick={() => setPendingConflict(null)}
-              className="h-9 whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-ink transition-colors hover:bg-paper"
-            >
+            <button type="button" onClick={() => setPendingConflict(null)} className="btn btn-sm">
               ยกเลิก
             </button>
           </div>
         </div>
       )}
 
-      {/* 3 Tactile Control Columns */}
-      <div className="mt-5 grid grid-cols-1 divide-y divide-rule-2 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-        {/* Water Pumps */}
-        <div className="pb-5 lg:pb-0 lg:pr-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-sm font-bold text-ink">
-              <Droplet className="h-4 w-4 text-water" aria-hidden="true" />
-              ปั๊มน้ำ (รดจากด้านล่าง)
-            </span>
+      {/* The relay board: one channel per relay, as wired on the ESP32 */}
+      <div className="p-4 sm:p-5">
+        <div className="board grid grid-cols-1 sm:grid-cols-[2fr_2fr_1fr]">
+          <div className="board-group">
+            <h3 className="board-group__head">ปั๊มน้ำ (รดจากด้านล่าง)</h3>
+            <div className="grid grid-cols-2">
+              <Channel
+                relay="IN1"
+                gpio={33}
+                name="ปั๊ม #1"
+                sub="โซนซ้าย"
+                on={act.pump1}
+                person={overrideActive}
+                locked={tankEmpty}
+                disabled={busy || tankEmpty}
+                onToggle={() => sendCommand({ pump1: !act.pump1, duration_ms: pulseMs })}
+              />
+              <Channel
+                relay="IN2"
+                gpio={25}
+                name="ปั๊ม #2"
+                sub="โซนขวา"
+                on={act.pump2}
+                person={overrideActive}
+                locked={tankEmpty}
+                disabled={busy || tankEmpty}
+                onToggle={() => sendCommand({ pump2: !act.pump2, duration_ms: pulseMs })}
+              />
+            </div>
+          </div>
+
+          <div className="board-group">
+            <h3 className="board-group__head">พัดลมระบายอากาศ</h3>
+            <div className="grid grid-cols-2">
+              <Channel
+                relay="IN3"
+                gpio={26}
+                name="พัดลม #1"
+                sub="เป่าเข้า"
+                on={act.fan1}
+                person={overrideActive}
+                locked={false}
+                disabled={busy}
+                onToggle={() => sendCommand({ fan1: !act.fan1 })}
+              />
+              <Channel
+                relay="IN4"
+                gpio={27}
+                name="พัดลม #2"
+                sub="ดูดออก"
+                on={act.fan2}
+                person={overrideActive}
+                locked={false}
+                disabled={busy}
+                onToggle={() => sendCommand({ fan2: !act.fan2 })}
+              />
+            </div>
+          </div>
+
+          <div className="board-group">
+            <h3 className="board-group__head">ไฟปลูกพืช</h3>
+            <Channel
+              relay="รีเลย์ไฟ"
+              gpio={21}
+              name="LAMPTAN T5"
+              sub="9W x2"
+              on={act.light}
+              person={overrideActive}
+              locked={false}
+              disabled={busy}
+              onToggle={() => sendCommand({ light: !act.light })}
+            />
+          </div>
+        </div>
+
+        {/* Group actions */}
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-xs text-muted">
+            ระยะเวลารดน้ำ
             <select
               aria-label="ระยะเวลารดน้ำ"
               value={pulseMs}
               onChange={(e) => setPulseMs(Number(e.target.value))}
-              className="h-8 rounded-pill bg-paper-2 px-3 font-mono text-xs text-ink tabular-nums"
+              className="measured h-10 rounded-pill px-2 text-sm"
             >
               <option value={5000}>5 วินาที</option>
               <option value={10000}>10 วินาที</option>
               <option value={15000}>15 วินาที</option>
             </select>
-          </div>
-
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={busy || !overview.water.waterPresent}
-              onClick={() => sendCommand({ pump1: !act.pump1, duration_ms: pulseMs })}
-              className={`h-11 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
-                act.pump1
-                  ? 'border-water bg-water-soft text-water'
-                  : 'border-transparent bg-paper-2 text-ink hover:bg-paper'
-              }`}
-            >
-              ปั๊ม #1 ซ้าย: {act.pump1 ? 'กำลังทำงาน' : 'เปิดรดน้ำ'}
-            </button>
-            <button
-              type="button"
-              disabled={busy || !overview.water.waterPresent}
-              onClick={() => sendCommand({ pump2: !act.pump2, duration_ms: pulseMs })}
-              className={`h-11 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
-                act.pump2
-                  ? 'border-water bg-water-soft text-water'
-                  : 'border-transparent bg-paper-2 text-ink hover:bg-paper'
-              }`}
-            >
-              ปั๊ม #2 ขวา: {act.pump2 ? 'กำลังทำงาน' : 'เปิดรดน้ำ'}
-            </button>
-          </div>
-
+          </label>
           <button
             type="button"
-            disabled={busy || !overview.water.waterPresent}
+            disabled={busy || tankEmpty}
             onClick={() => sendCommand({ pump1: true, pump2: true, duration_ms: pulseMs })}
-            className="mt-2.5 h-10 w-full whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-ink transition-colors hover:bg-paper"
+            className="btn"
           >
-            รดน้ำพร้อมกันทั้ง 2 โซน ({pulseMs / 1000} วินาที)
+            รดน้ำพร้อมกันทั้ง 2 โซน (<span className="measured">{pulseMs / 1000}</span> วินาที)
           </button>
-
-          {!overview.water.waterPresent && (
-            <p className="mt-2 text-xs text-danger">
-              ถังน้ำสำรองหมด: ระบบตัดปั๊มอัตโนมัติ
-            </p>
-          )}
-        </div>
-
-        {/* Ventilation Fans */}
-        <div className="py-5 lg:px-5 lg:py-0">
-          <span className="flex items-center gap-1.5 text-sm font-bold text-ink">
-            <Fan className="h-4 w-4 text-ok" aria-hidden="true" />
-            พัดลมระบายอากาศ
-          </span>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => sendCommand({ fan1: !act.fan1 })}
-              className={`h-11 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
-                act.fan1
-                  ? 'border-ok bg-ok-soft text-ok'
-                  : 'border-transparent bg-paper-2 text-ink hover:bg-paper'
-              }`}
-            >
-              พัดลม #1 เป่าเข้า: {act.fan1 ? 'เปิด' : 'ปิด'}
-            </button>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => sendCommand({ fan2: !act.fan2 })}
-              className={`h-11 whitespace-nowrap rounded-xl border px-3 text-xs font-medium transition-colors ${
-                act.fan2
-                  ? 'border-ok bg-ok-soft text-ok'
-                  : 'border-transparent bg-paper-2 text-ink hover:bg-paper'
-              }`}
-            >
-              พัดลม #2 ดูดออก: {act.fan2 ? 'เปิด' : 'ปิด'}
-            </button>
-          </div>
           <button
             type="button"
             disabled={busy}
             onClick={() => sendCommand({ fan1: !(act.fan1 && act.fan2), fan2: !(act.fan1 && act.fan2) })}
-            className="mt-2.5 h-10 w-full whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-ink transition-colors hover:bg-paper"
+            className="btn"
           >
             {act.fan1 && act.fan2 ? 'ปิดพัดลมทั้งหมด' : 'เปิดพัดลมทั้ง 2 ตัว'}
           </button>
         </div>
 
-        {/* Grow Lights */}
-        <div className="pt-5 lg:pl-5 lg:pt-0">
-          <span className="flex items-center gap-1.5 text-sm font-bold text-ink">
-            <Lightbulb className="h-4 w-4 text-kmutt-orange" aria-hidden="true" />
-            ไฟปลูกพืช (LAMPTAN T5 9W x2)
-          </span>
-          <p className="mt-2 text-xs text-muted">
-            สถานะปัจจุบัน:{' '}
-            <strong className="font-medium text-ink">
-              {act.light ? 'เปิดไฟอยู่' : 'ปิดไฟอยู่'}
-            </strong>
-          </p>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => sendCommand({ light: !act.light })}
-            className={`mt-3 h-11 w-full whitespace-nowrap rounded-xl border px-4 text-sm font-medium transition-colors ${
-              act.light
-                ? 'border-kmutt-yellow bg-yellow-soft text-ink'
-                : 'border-transparent bg-paper-2 text-ink hover:bg-paper'
-            }`}
-          >
-            {act.light ? 'สั่งปิดไฟปลูกพืช' : 'สั่งเปิดไฟปลูกพืช'}
-          </button>
-        </div>
+        {tankEmpty && (
+          <p className="mt-3 text-xs text-bad">ถังน้ำสำรองหมด: ระบบตัดปั๊มอัตโนมัติ</p>
+        )}
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { api } from './api';
 import { ActuatorControls } from './components/ActuatorControls';
 import { BatchComparison } from './components/BatchComparison';
@@ -6,9 +7,16 @@ import { BatchStepper } from './components/BatchStepper';
 import { LiveOverview } from './components/LiveOverview';
 import { SystemHealth } from './components/SystemHealth';
 import { TelemetryCharts } from './components/TelemetryCharts';
-import type { BatchSummary, HealthStats, OverviewResponse, PlantProfile } from './types';
+import { TRACE_MAX_POINTS } from './types';
+import type { BatchSummary, HealthStats, OverviewResponse, PlantProfile, TracePoint } from './types';
 
 type TabKey = 'overview' | 'batch' | 'history' | 'health';
+
+type Mode = 'dark' | 'light';
+
+function getInitialMode(): Mode {
+  return document.documentElement.dataset.mode === 'light' ? 'light' : 'dark';
+}
 
 function getInitialTab(): TabKey {
   const param = new URLSearchParams(window.location.search).get('tab');
@@ -25,6 +33,17 @@ export function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [wsConnected, setWsConnected] = useState(false);
+  const [trace, setTrace] = useState<TracePoint[]>([]);
+  const [mode, setMode] = useState<Mode>(getInitialMode);
+
+  useEffect(() => {
+    document.documentElement.dataset.mode = mode;
+    try {
+      localStorage.setItem('farm-mode', mode);
+    } catch {
+      // storage unavailable: the choice lasts for this visit only
+    }
+  }, [mode]);
 
   const loadAll = useCallback(async () => {
     try {
@@ -77,6 +96,17 @@ export function App() {
         try {
           const msg = JSON.parse(ev.data);
           if (msg.type === 'telemetry' && msg.data) {
+            const at = new Date(msg.data.recordedAt).getTime();
+            if (Number.isFinite(at)) {
+              setTrace((prev) =>
+                prev.length > 0 && prev[prev.length - 1].at >= at
+                  ? prev
+                  : [
+                      ...prev,
+                      { at, tAvg: msg.data.tAvg, hAvg: msg.data.hAvg, vpdKpa: msg.data.vpdKpa },
+                    ].slice(-TRACE_MAX_POINTS)
+              );
+            }
             setOverview((prev) =>
               prev
                 ? {
@@ -169,6 +199,7 @@ export function App() {
   ];
 
   const activeBatchRecord = batches.find((b) => b.id === overview?.activeBatch?.id);
+  const lastReadingAt = overview?.telemetry?.recordedAt ?? null;
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
@@ -176,113 +207,92 @@ export function App() {
         ข้ามไปยังพื้นที่ควบคุมหลัก
       </a>
 
-      {/* KMUTT Identity Top Accent Bar */}
-      <div className="flex h-1.5 w-full" aria-hidden="true">
-        <div className="h-full w-2/3 bg-kmutt-orange" />
-        <div className="h-full w-1/3 bg-kmutt-yellow" />
-      </div>
-
-      <header className="border-b border-rule bg-paper-2">
-        <div className="container flex flex-col gap-4 py-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-kmutt-orange text-accent-ink"
-              aria-hidden="true"
-            >
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                <circle cx="12" cy="12" r="4" fill="var(--color-kmutt-yellow)" />
-                <path
-                  d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </div>
-            <div>
-              <h1 className="wordmark text-xl text-ink sm:text-2xl">
-                Smart Indoor Farm
-              </h1>
-              <p className="text-xs text-muted">
-                ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ (KMUTT Smart Lab)
-              </p>
+      <header className="sticky top-0 z-[300] border-b border-rule bg-paper">
+        <div className="container flex flex-col gap-x-6 xl:flex-row xl:items-center">
+          <div className="flex min-h-14 shrink-0 items-center justify-between gap-4 xl:min-h-16">
+            <div className="min-w-0">
+              <p className="wordmark text-lg leading-tight text-ink">Smart Indoor Farm</p>
+              <p className="text-xs text-muted">ระบบปลูกต้นอ่อนทานตะวันอัจฉริยะ (KMUTT Smart Lab)</p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Segmented Pill Navigation */}
-            <nav
-              aria-label="เมนูหลักแดชบอร์ด"
-              className="flex gap-1 overflow-x-auto rounded-pill bg-paper-3 p-1"
-            >
-              {tabs.map((t) => (
-                <button
-                  key={t.key}
-                  type="button"
-                  onClick={() => setTab(t.key)}
-                  className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-pill px-4 py-1.5 text-sm font-medium transition-colors ${
-                    tab === t.key
-                      ? 'bg-paper-2 text-accent'
-                      : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {t.label}
-                  {t.key === 'overview' && overview && overview.unreadAlerts.length > 0 && (
-                    <span className="ml-2 rounded-pill bg-danger-soft px-1.5 py-0.5 font-mono text-xs text-danger tabular-nums">
-                      {overview.unreadAlerts.length}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </nav>
+          <nav
+            aria-label="เมนูหลักแดชบอร์ด"
+            className="-mb-px flex min-w-0 gap-5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] xl:flex-1"
+          >
+            {tabs.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setTab(t.key)}
+                aria-current={tab === t.key ? 'page' : undefined}
+                className="tab"
+              >
+                {t.label}
+                {t.key === 'overview' && overview && overview.unreadAlerts.length > 0 && (
+                  <span className="chip chip-bad measured" aria-label={`แจ้งเตือนที่ยังไม่อ่าน ${overview.unreadAlerts.length} รายการ`}>
+                    {overview.unreadAlerts.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </nav>
 
-            <div
-              role="status"
-              aria-live="polite"
-              className="flex flex-wrap items-center gap-2 text-xs"
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 py-2 text-xs xl:py-0"
+          >
+            <span className={`chip ${overview?.actuators.esp32Online ? 'chip-ok' : 'chip-bad'}`}>
+              ESP32 {overview?.actuators.esp32Online ? 'ออนไลน์' : 'ออฟไลน์'}
+            </span>
+            <span className="text-muted">
+              {wsConnected ? 'ล่าสุด ' : 'ต่อใหม่ '}
+              <span className="measured text-ink-2">
+                {lastReadingAt
+                  ? new Date(lastReadingAt).toLocaleTimeString('th-TH', { hour12: false })
+                  : '--:--:--'}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setMode(mode === 'dark' ? 'light' : 'dark')}
+              aria-label={mode === 'dark' ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+              title={mode === 'dark' ? 'โหมดสว่าง' : 'โหมดมืด'}
+              className="btn btn-sm w-9 px-0"
             >
-              <span
-                className={`rounded-pill px-3 py-1 font-medium ${
-                  overview?.actuators.esp32Online
-                    ? 'bg-ok-soft text-ok'
-                    : 'bg-danger-soft text-danger'
-                }`}
-              >
-                ESP32: {overview?.actuators.esp32Online ? 'ออนไลน์' : 'ออฟไลน์'}
-              </span>
-              <span
-                className={`rounded-pill px-3 py-1 font-medium ${
-                  wsConnected
-                    ? 'bg-accent-soft text-accent'
-                    : 'bg-paper-3 text-muted'
-                }`}
-              >
-                {wsConnected ? 'สด 2 วินาที' : 'กำลังต่อใหม่'}
-              </span>
-            </div>
+              {mode === 'dark' ? (
+                <Sun className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
       </header>
 
-      <main id="main-workspace" className="container py-6">
+      <main id="main-workspace" className="container py-8">
         {loading && (
-          <div className="surface-elevated space-y-4 rounded-2xl p-6">
-            <div className="h-6 w-56 animate-pulse rounded bg-paper-3" />
-            <div className="h-44 w-full animate-pulse rounded-xl bg-paper-3" />
+          <div className="space-y-4" aria-busy="true">
+            <div className="panels grid-cols-2 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="space-y-4 p-6">
+                  <div className="h-4 w-24 rounded bg-paper-3" />
+                  <div className="h-12 w-40 rounded bg-paper-3" />
+                  <div className="h-16 w-full rounded bg-paper-3" />
+                </div>
+              ))}
+            </div>
             <p className="text-sm text-muted">กำลังโหลดข้อมูลระบบ Smart Indoor Farm…</p>
           </div>
         )}
 
         {!loading && error && (
-          <div className="flex flex-col gap-3 rounded-2xl bg-danger-soft p-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm font-medium text-danger">
+          <div className="panel flex flex-col gap-3 border-bad bg-bad-soft p-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium text-bad">
               เกิดข้อผิดพลาดในการเชื่อมต่อ: {error}
             </p>
-            <button
-              type="button"
-              onClick={() => loadAll()}
-              className="h-10 shrink-0 whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-ink transition-colors hover:bg-paper-3"
-            >
+            <button type="button" onClick={() => loadAll()} className="btn shrink-0">
               ลองเชื่อมต่อใหม่
             </button>
           </div>
@@ -291,19 +301,19 @@ export function App() {
         {!loading && !error && overview && (
           <>
             {tab === 'overview' && (
-              <div className="space-y-6">
-                <LiveOverview
-                  overview={overview}
-                  profiles={profiles}
-                  onRefresh={loadAll}
-                  onGoToBatchTab={() => setTab('batch')}
-                />
-                <ActuatorControls overview={overview} onRefresh={loadAll} />
-              </div>
+              <LiveOverview
+                overview={overview}
+                profiles={profiles}
+                trace={trace}
+                stageLogs={activeBatchRecord?.stageLogs || []}
+                onRefresh={loadAll}
+                onGoToBatchTab={() => setTab('batch')}
+                controls={<ActuatorControls overview={overview} onRefresh={loadAll} />}
+              />
             )}
 
             {tab === 'batch' && (
-              <div className="space-y-6">
+              <div className="space-y-8">
                 <BatchStepper
                   overview={overview}
                   notes={activeBatchRecord?.notes || []}

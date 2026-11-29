@@ -106,6 +106,17 @@ export interface OverviewResponse {
   unreadAlerts: AlertItem[];
 }
 
+/** About five minutes of the 2 s stream. */
+export const TRACE_MAX_POINTS = 150;
+
+/** One live sample kept in browser memory for the strip-chart traces (never persisted). */
+export interface TracePoint {
+  at: number;
+  tAvg: number | null;
+  hAvg: number | null;
+  vpdKpa: number | null;
+}
+
 export interface TelemetryPoint {
   bucket: string;
   tAvg: number | null;

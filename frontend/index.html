@@ -8,15 +8,16 @@
       name="description"
       content="ระบบควบคุมและติดตามชั้นวางเพาะต้นอ่อนทานตะวันอัตโนมัติแบบเรียลไทม์ผ่าน ESP32, MQTT และ TimescaleDB"
     />
-    <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
-    <link
-      href="https://api.fontshare.com/v2/css?f[]=satoshi@500,700&display=swap"
-      rel="stylesheet"
-    />
+    <script>
+      try {
+        var m = localStorage.getItem('farm-mode');
+        if (m === 'light' || m === 'dark') document.documentElement.dataset.mode = m;
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Prompt:wght@400;500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500&family=Anuphan:wght@400;500&family=Atkinson+Hyperlegible+Mono:wght@400;500&display=swap"
       rel="stylesheet"
     />
   </head>

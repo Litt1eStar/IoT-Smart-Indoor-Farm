@@ -24,6 +24,7 @@
   - [x] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
   - [x] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
   - [x] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
+  - [ ] **[Software]** Task 4b dashboard redesign (Console theme): overview done, batch / history / health tabs next.
 - [ ] **Day 3 — Mon 30 Nov: Lab Migration to Raspberry Pi 5 (Task 5)**
   - [ ] **[Physical]** Blackout Day 2 — seedlings pushing against top tray.
   - [ ] **[Lab Ops]** Install Tailscale on Raspberry Pi 5 (`sudo tailscale up --ssh`) and record permanent Tailscale IP (`100.x.y.z`).
@@ -348,6 +349,40 @@ IoT-Final/
   ```bash
   git add frontend/
   git commit -m "feat(frontend): add React dashboard with live WebSocket telemetry, batch stepper, and comparison charts"
+  ```
+
+---
+
+### Task 4b: Dashboard Redesign — Console Lab-Instrument Theme (for the 4 Dec presentation)
+
+**Why:** The first dashboard read as a generic light admin template (pills everywhere, orange meaning both brand and alarm, alarms quieter than normal readings). It is projected for the professors on 4 Dec, so it is rebuilt as a lab instrument: a graphite ground, readings set large in a measuring face, and one rule for colour: **amber = a person** (manual override, a step waiting for confirmation, the one primary button), **cool blue = an instrument** (sensor readings, live traces, automatic actions), green/red = status only.
+
+**Files:**
+- Modify: `frontend/index.html` (fonts: Host Grotesk + Anuphan for Thai, Atkinson Hyperlegible Mono for measurements; no-flash light/dark script)
+- Modify: `frontend/src/tokens.css`, `frontend/src/base.css`, `frontend/src/index.css`, `frontend/tailwind.config.js`
+- Modify: `frontend/src/App.tsx`, `frontend/src/types.ts`, and the components under `frontend/src/components/`
+
+**Constraints:** keep every API call, WebSocket handler, form field and tab URL; no backend change; old token names stay as aliases so nothing goes transparent.
+
+- [x] **Step 1: Overview tab (`?tab=overview`)**
+  - Red alarm band first when ESP32 is offline, the tank is empty, or a DHT22 fails.
+  - Four live readings at display size, each with a strip-chart trace of the last ~5 min of the 2 s WebSocket stream (browser memory only, `TRACE_MAX_POINTS = 150`) over the stage's target band.
+  - Water tank shown as binary **มีน้ำ / น้ำหมด** from the XKC-Y25-V (no percentage).
+  - Batch timeline rebuilt as a growth program: the 6 stages, a day × 24-hour grid of blackout/light hours, watering pulses (with the pre-harvest dry lockout), the current hour and overdue hours, and the selected stage's recipe.
+  - Device controls rebuilt as a relay board (IN1–IN4 on GPIO 33/25/26/27, light relay GPIO 21), each with a switch showing who switched it; pumps lock when the tank is empty.
+  - Header shows the time of the last real reading instead of a fixed "สด 2 วินาที"; light/dark toggle saved in `localStorage` (`farm-mode`), dark by default.
+  Verify: `cd frontend && npx tsc -b && npm run build`; Hallmark `sloplint --scope app --kept` 0 FAIL with links 1/1, fields 9/9, handlers kept; Playwright: theme toggle persists, relay switches POST `{fan1:true}` / `{light:true}` (intercepted), pump switches disabled with an empty tank, renders checked at 1280×720, 1440×900 and 1920×1080 in both modes.
+
+- [ ] **Step 2: Batch tab (`?tab=batch`)** — `BatchStepper.tsx` and `TelemetryCharts.tsx` in the Console system; Recharts restyled with tokens; empty state when the batch has no readings yet.
+
+- [ ] **Step 3: History and health tabs** — `BatchComparison.tsx` and `SystemHealth.tsx` in the Console system.
+
+- [ ] **Step 4: Fix the yield-ratio chart that renders no bars** (separate commit, diagnosed before fixing).
+
+- [ ] **Step 5: Commit**
+  ```bash
+  git add frontend/ docs/
+  git commit -m "feat(frontend): redesign dashboard as Console lab-instrument theme"
   ```
 
 ---
