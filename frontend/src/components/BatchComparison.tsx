@@ -18,15 +18,17 @@ interface Props {
 const CHART_TOOLTIP_STYLE = {
   backgroundColor: 'var(--color-paper-2)',
   border: '1px solid var(--color-rule-2)',
-  borderRadius: '12px',
+  borderRadius: '6px',
   color: 'var(--color-ink)',
   fontSize: '12px',
 };
 
+const AXIS_TICK = { fontSize: 12, fill: 'var(--color-muted)', fontFamily: 'var(--font-outlier)' };
+
 export function BatchComparison({ batches, loading }: Props) {
   if (loading) {
     return (
-      <div className="surface-elevated h-56 animate-pulse rounded-xl p-6 text-sm text-muted">
+      <div className="panel h-56 p-6 text-sm text-muted" aria-busy="true">
         กำลังโหลดประวัติรอบการปลูก…
       </div>
     );
@@ -34,9 +36,7 @@ export function BatchComparison({ batches, loading }: Props) {
 
   if (batches.length === 0) {
     return (
-      <div className="surface-elevated rounded-xl p-6 text-center text-sm text-muted">
-        ยังไม่มีประวัติรอบการปลูกในระบบ
-      </div>
+      <div className="panel p-6 text-center text-sm text-muted">ยังไม่มีประวัติรอบการปลูกในระบบ</div>
     );
   }
 
@@ -44,9 +44,7 @@ export function BatchComparison({ batches, loading }: Props) {
   const cancelledCount = batches.filter((b) => b.status === 'cancelled').length;
 
   const bestRatio =
-    completedRows.length > 0
-      ? Math.max(...completedRows.map((b) => b.yield_ratio ?? 0))
-      : null;
+    completedRows.length > 0 ? Math.max(...completedRows.map((b) => b.yield_ratio ?? 0)) : null;
 
   const avgRatio =
     completedRows.length > 0
@@ -56,8 +54,7 @@ export function BatchComparison({ batches, loading }: Props) {
   const inRangeRows = batches.filter((b) => b.percent_time_in_range !== null);
   const avgInRange =
     inRangeRows.length > 0
-      ? inRangeRows.reduce((sum, b) => sum + (b.percent_time_in_range ?? 0), 0) /
-        inRangeRows.length
+      ? inRangeRows.reduce((sum, b) => sum + (b.percent_time_in_range ?? 0), 0) / inRangeRows.length
       : null;
 
   const completed = completedRows
@@ -69,155 +66,120 @@ export function BatchComparison({ batches, loading }: Props) {
       pctInRange: b.percent_time_in_range ?? 0,
     }));
 
+  const stats: Array<{ label: string; value: string; unit: string }> = [
+    { label: 'อัตราส่วนผลผลิตสูงสุด', value: bestRatio !== null ? bestRatio.toFixed(2) : '--', unit: 'x' },
+    { label: 'อัตราส่วนผลผลิตเฉลี่ย', value: avgRatio !== null ? avgRatio.toFixed(2) : '--', unit: 'x' },
+    { label: '% เวลาในช่วงเหมาะสมเฉลี่ย', value: avgInRange !== null ? avgInRange.toFixed(1) : '--', unit: '%' },
+    { label: 'จำนวนรอบเก็บเกี่ยว / ยกเลิก', value: `${completedRows.length} / ${cancelledCount}`, unit: '' },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* Top 4-Column KMUTT Benchmark Strip */}
-      <section
-        aria-label="สรุปผลผลิตเฉลี่ยทุกรอบ"
-        className="surface-elevated grid grid-cols-1 divide-y divide-rule rounded-2xl md:grid-cols-4 md:divide-x md:divide-y-0"
-      >
-        <div className="p-5">
-          <p className="text-xs text-muted">อัตราส่วนผลผลิตสูงสุด</p>
-          <p className="mt-1 font-display text-3xl font-bold text-accent tabular-nums">
-            {bestRatio !== null ? `${bestRatio.toFixed(2)}x` : '--'}
-          </p>
-        </div>
-        <div className="p-5">
-          <p className="text-xs text-muted">อัตราส่วนผลผลิตเฉลี่ย</p>
-          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums">
-            {avgRatio !== null ? `${avgRatio.toFixed(2)}x` : '--'}
-          </p>
-        </div>
-        <div className="p-5">
-          <p className="text-xs text-muted">% เวลาในช่วงเหมาะสมเฉลี่ย</p>
-          <p className="mt-1 font-display text-3xl font-bold text-ok tabular-nums">
-            {avgInRange !== null ? `${avgInRange.toFixed(1)}%` : '--'}
-          </p>
-        </div>
-        <div className="p-5">
-          <p className="text-xs text-muted">จำนวนรอบเก็บเกี่ยว / ยกเลิก</p>
-          <p className="mt-1 font-display text-3xl font-bold text-ink tabular-nums">
-            {completedRows.length} / {cancelledCount}
-          </p>
-        </div>
+    <div className="space-y-8">
+      <section aria-label="สรุปผลผลิตเฉลี่ยทุกรอบ" className="panels grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+        {stats.map((st) => (
+          <div key={st.label} className="space-y-3 p-5 xl:p-6">
+            <h3 className="label">{st.label}</h3>
+            <p className="reading">
+              {st.value}
+              {st.unit && <span className="reading-unit">{st.unit}</span>}
+            </p>
+          </div>
+        ))}
       </section>
 
-      <section className="surface-elevated rounded-2xl p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="font-display text-lg font-bold text-ink">
+      <section aria-labelledby="yield-head" className="panel">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-rule px-5 py-5 sm:px-6">
+          <div className="space-y-1">
+            <h2 id="yield-head" className="text-lg text-ink">
               เปรียบเทียบอัตราส่วนผลผลิต (Yield Ratio)
             </h2>
             <p className="text-xs text-muted">
               เทียบน้ำหนักผลผลิตสดต่อเมล็ดแห้งเริ่มต้น (ค่ามาตรฐานต้นอ่อนทานตะวัน 3.5 ถึง 4.5 เท่า)
             </p>
           </div>
-          <span className="rounded-pill bg-ok-soft px-3 py-1 font-mono text-xs font-medium text-ok tabular-nums">
-            มาตรฐาน: 3.5x ถึง 4.5x
+          <span className="chip chip-ok">
+            มาตรฐาน <span className="measured">3.5x</span> ถึง <span className="measured">4.5x</span>
           </span>
         </div>
 
-        {completed.length > 0 ? (
-          <div className="h-60 w-full rounded-xl bg-paper p-3">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={completed} barSize={24}>
-                <CartesianGrid stroke="var(--color-rule)" vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 12, fill: 'var(--color-muted)' }}
-                />
-                <YAxis
-                  domain={[0, 'auto']}
-                  tick={{ fontSize: 12, fill: 'var(--color-muted)' }}
-                  width={40}
-                />
-                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                <ReferenceArea
-                  y1={3.5}
-                  y2={4.5}
-                  fill="var(--color-ok-soft)"
-                  fillOpacity={0.75}
-                />
-                <Bar
-                  dataKey="yieldRatio"
-                  name="Yield Ratio (เท่า)"
-                  fill="var(--color-kmutt-orange)"
-                  radius={[4, 4, 0, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <p className="text-sm text-muted">ยังไม่มีรอบที่เก็บเกี่ยวเสร็จสมบูรณ์</p>
-        )}
+        <div className="px-5 py-5 sm:px-6">
+          {completed.length > 0 ? (
+            <div className="well h-64 w-full p-3">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={completed} barSize={24}>
+                  <CartesianGrid stroke="var(--color-rule)" vertical={false} />
+                  <XAxis dataKey="name" tick={AXIS_TICK} stroke="var(--color-rule-2)" />
+                  <YAxis domain={[0, 'auto']} tick={AXIS_TICK} width={40} stroke="var(--color-rule-2)" />
+                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} cursor={{ fill: 'var(--color-paper-2)' }} />
+                  <ReferenceArea y1={3.5} y2={4.5} fill="var(--color-ok)" fillOpacity={0.12} />
+                  <Bar dataKey="yieldRatio" name="Yield Ratio (เท่า)" fill="var(--color-cool)" radius={[2, 2, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">ยังไม่มีรอบที่เก็บเกี่ยวเสร็จสมบูรณ์</p>
+          )}
+        </div>
       </section>
 
-      <section className="surface-elevated overflow-x-auto rounded-2xl p-5 sm:p-6">
-        <h3 className="mb-3 font-display text-base font-bold text-ink">
+      <section aria-labelledby="history-head" className="panel">
+        <h2 id="history-head" className="border-b border-rule px-5 py-5 text-lg text-ink sm:px-6">
           ตารางประวัติรอบการปลูกทั้งหมด
-        </h3>
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-rule text-xs font-medium text-muted">
-              <th className="whitespace-nowrap py-2.5 pr-4">รอบที่</th>
-              <th className="whitespace-nowrap py-2.5 pr-4">สถานะ</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">เมล็ดแห้ง (g)</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">ผลผลิต (kg)</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">อัตราส่วน (เท่า)</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">อุณหภูมิเฉลี่ย</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">ความชื้นเฉลี่ย</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">% ในช่วงเหมาะสม</th>
-              <th className="whitespace-nowrap py-2.5 pr-4 text-right">รดน้ำ (ครั้ง)</th>
-              <th className="whitespace-nowrap py-2.5">บันทึก / เหตุผลยกเลิก</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-rule tabular-nums">
-            {batches.map((b) => (
-              <tr key={b.id} className="align-top">
-                <td className="py-3 pr-4 font-mono font-bold text-ink">#{b.batch_number}</td>
-                <td className="py-3 pr-4">
-                  <span
-                    className={`inline-block whitespace-nowrap rounded-pill px-2.5 py-0.5 text-xs font-medium ${
-                      b.status === 'completed'
-                        ? 'bg-ok-soft text-ok'
-                        : b.status === 'cancelled'
-                        ? 'bg-danger-soft text-danger'
-                        : 'bg-accent-soft text-accent'
-                    }`}
-                  >
-                    {b.status === 'completed'
-                      ? 'เก็บเกี่ยวแล้ว'
-                      : b.status === 'cancelled'
-                      ? 'ยกเลิก'
-                      : 'กำลังปลูก'}
-                  </span>
-                </td>
-                <td className="py-3 pr-4 text-right font-mono">{b.seed_weight_g.toFixed(0)}</td>
-                <td className="py-3 pr-4 text-right font-mono">
-                  {b.yield_kg !== null ? b.yield_kg.toFixed(3) : '--'}
-                </td>
-                <td className="py-3 pr-4 text-right font-mono font-bold text-ink">
-                  {b.yield_ratio !== null ? `${b.yield_ratio.toFixed(2)}x` : '--'}
-                </td>
-                <td className="py-3 pr-4 text-right font-mono">
-                  {b.avg_temp_c !== null ? `${b.avg_temp_c.toFixed(1)} °C` : '--'}
-                </td>
-                <td className="py-3 pr-4 text-right font-mono">
-                  {b.avg_rh_pct !== null ? `${b.avg_rh_pct.toFixed(1)} %` : '--'}
-                </td>
-                <td className="py-3 pr-4 text-right font-mono">
-                  {b.percent_time_in_range !== null
-                    ? `${b.percent_time_in_range.toFixed(1)}%`
-                    : '--'}
-                </td>
-                <td className="py-3 pr-4 text-right font-mono">{b.watering_pulses}</td>
-                <td className="py-3 text-xs text-muted">
-                  {b.status === 'cancelled' ? b.cancel_reason : b.harvest_notes || '-'}
-                </td>
+        </h2>
+        <div className="overflow-x-auto px-5 pb-3 sm:px-6">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-rule text-xs font-medium text-muted">
+                <th className="whitespace-nowrap py-3 pr-4 font-medium">รอบที่</th>
+                <th className="whitespace-nowrap py-3 pr-4 font-medium">สถานะ</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">เมล็ดแห้ง (g)</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">ผลผลิต (kg)</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">อัตราส่วน (เท่า)</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">อุณหภูมิเฉลี่ย</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">ความชื้นเฉลี่ย</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">% ในช่วงเหมาะสม</th>
+                <th className="whitespace-nowrap py-3 pr-4 text-right font-medium">รดน้ำ (ครั้ง)</th>
+                <th className="whitespace-nowrap py-3 font-medium">บันทึก / เหตุผลยกเลิก</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-rule">
+              {batches.map((b) => (
+                <tr key={b.id} className="align-top">
+                  <td className="measured py-3 pr-4 text-ink">#{b.batch_number}</td>
+                  <td className="py-3 pr-4">
+                    <span
+                      className={`chip ${
+                        b.status === 'completed' ? 'chip-ok' : b.status === 'cancelled' ? 'chip-bad' : 'chip-person'
+                      }`}
+                    >
+                      {b.status === 'completed' ? 'เก็บเกี่ยวแล้ว' : b.status === 'cancelled' ? 'ยกเลิก' : 'กำลังปลูก'}
+                    </span>
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">{b.seed_weight_g.toFixed(0)}</td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">
+                    {b.yield_kg !== null ? b.yield_kg.toFixed(3) : '--'}
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink">
+                    {b.yield_ratio !== null ? `${b.yield_ratio.toFixed(2)}x` : '--'}
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">
+                    {b.avg_temp_c !== null ? `${b.avg_temp_c.toFixed(1)} °C` : '--'}
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">
+                    {b.avg_rh_pct !== null ? `${b.avg_rh_pct.toFixed(1)} %` : '--'}
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">
+                    {b.percent_time_in_range !== null ? `${b.percent_time_in_range.toFixed(1)}%` : '--'}
+                  </td>
+                  <td className="measured py-3 pr-4 text-right text-ink-2">{b.watering_pulses}</td>
+                  <td className="max-w-[28ch] py-3 text-xs text-muted">
+                    {b.status === 'cancelled' ? b.cancel_reason : b.harvest_notes || '-'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     </div>
   );

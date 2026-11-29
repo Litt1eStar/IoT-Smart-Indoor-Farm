@@ -21,10 +21,29 @@ interface Props {
 const CHART_TOOLTIP_STYLE = {
   backgroundColor: 'var(--color-paper-2)',
   border: '1px solid var(--color-rule-2)',
-  borderRadius: '12px',
+  borderRadius: '6px',
   color: 'var(--color-ink)',
   fontSize: '12px',
 };
+
+const AXIS_TICK = { fontSize: 11, fill: 'var(--color-muted)', fontFamily: 'var(--font-outlier)' };
+
+/** One reading, one small chart: the measured line in cool, the target band behind it, notes in amber. */
+function ChartFrame({ title, range, children, tall = false }: { title: string; range: React.ReactNode; children: React.ReactElement; tall?: boolean }) {
+  return (
+    <div className="min-w-0">
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-medium text-ink">{title}</h3>
+        <span className="text-xs text-muted">{range}</span>
+      </div>
+      <div className={`well w-full p-3 ${tall ? 'h-64' : 'h-56'}`}>
+        <ResponsiveContainer width="100%" height="100%">
+          {children}
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
 
 export function TelemetryCharts({ overview, batches }: Props) {
   const defaultBatchId =
@@ -73,6 +92,8 @@ export function TelemetryCharts({ overview, batches }: Props) {
     }),
   }));
 
+  const hasReadings = chartData.some((p) => p.tAvg !== null || p.hAvg !== null || p.vpdAvg !== null);
+
   const noteBuckets = (series?.notes || []).map((n) => ({
     ...n,
     label: new Date(n.created_at).toLocaleString('th-TH', {
@@ -83,16 +104,20 @@ export function TelemetryCharts({ overview, batches }: Props) {
     }),
   }));
 
+  const notesLayer = noteBuckets.map((n) => (
+    <ReferenceLine key={n.id} x={n.label} stroke="var(--color-accent)" strokeWidth={1.5} />
+  ));
+
   return (
-    <section className="surface-elevated space-y-5 rounded-2xl p-5 sm:p-6">
-      <div className="flex flex-col gap-3 border-b border-rule pb-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="font-display text-lg font-bold text-ink">
+    <section aria-labelledby="charts-head" className="panel">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-rule px-5 py-5 sm:px-6">
+        <div className="space-y-1">
+          <h2 id="charts-head" className="text-lg text-ink">
             กราฟสภาพแวดล้อมย้อนหลัง (TimescaleDB)
           </h2>
-          <p className="mt-1 text-xs text-muted">
-            สัดส่วนเวลาที่อยู่ในช่วงเหมาะสม (% Time in Range):{' '}
-            <strong className="font-mono font-bold text-accent tabular-nums">
+          <p className="text-xs text-muted">
+            สัดส่วนเวลาที่อยู่ในช่วงเหมาะสม (% Time in Range){' '}
+            <strong className="measured font-medium text-ink">
               {series?.percentTimeInRange !== null && series?.percentTimeInRange !== undefined
                 ? `${series.percentTimeInRange}%`
                 : 'ไม่มีข้อมูล'}
@@ -100,12 +125,12 @@ export function TelemetryCharts({ overview, batches }: Props) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3">
           <select
             aria-label="เลือกรอบการปลูก"
             value={selectedBatchId ?? ''}
             onChange={(e) => setSelectedBatchId(e.target.value ? Number(e.target.value) : undefined)}
-            className="h-9 rounded-pill bg-paper px-3.5 text-xs text-ink tabular-nums"
+            className="h-9 rounded-pill px-2.5 text-sm"
           >
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -120,22 +145,22 @@ export function TelemetryCharts({ overview, batches }: Props) {
             ))}
           </select>
 
-          <div className="inline-flex rounded-pill bg-paper-3 p-1">
+          <div className="flex gap-4 border-b border-rule" role="group" aria-label="ช่วงเวลาของกราฟ">
             <button
               type="button"
               onClick={() => setRange('24h')}
-              className={`h-8 whitespace-nowrap rounded-pill px-3.5 text-xs font-medium transition-colors ${
-                range === '24h' ? 'bg-paper-2 text-accent' : 'text-muted hover:text-ink'
-              }`}
+              aria-pressed={range === '24h'}
+              aria-current={range === '24h' ? 'page' : undefined}
+              className="tab !min-h-9"
             >
               24 ชั่วโมง
             </button>
             <button
               type="button"
               onClick={() => setRange('batch')}
-              className={`h-8 whitespace-nowrap rounded-pill px-3.5 text-xs font-medium transition-colors ${
-                range === 'batch' ? 'bg-paper-2 text-accent' : 'text-muted hover:text-ink'
-              }`}
+              aria-pressed={range === 'batch'}
+              aria-current={range === 'batch' ? 'page' : undefined}
+              className="tab !min-h-9"
             >
               ทั้งรอบ
             </button>
@@ -143,166 +168,111 @@ export function TelemetryCharts({ overview, batches }: Props) {
         </div>
       </div>
 
-      {loading && (
-        <div className="h-64 animate-pulse rounded-xl bg-paper-3 p-4 text-sm text-muted">
-          กำลังโหลดข้อมูลกราฟจาก TimescaleDB…
-        </div>
-      )}
+      <div className="space-y-6 px-5 py-5 sm:px-6">
+        {loading && (
+          <div className="well h-64 p-4 text-sm text-muted" aria-busy="true">
+            กำลังโหลดข้อมูลกราฟจาก TimescaleDB…
+          </div>
+        )}
 
-      {error && (
-        <div className="rounded-xl bg-danger-soft p-4 text-sm text-danger">
-          โหลดกราฟไม่สำเร็จ: {error}
-        </div>
-      )}
+        {error && (
+          <div role="alert" className="panel border-bad bg-bad-soft p-4 text-sm text-bad">
+            โหลดกราฟไม่สำเร็จ: {error}
+          </div>
+        )}
 
-      {!loading && !error && chartData.length === 0 && (
-        <div className="rounded-xl bg-paper-3 p-6 text-center text-sm text-muted">
-          ยังไม่มีข้อมูลเซนเซอร์ในช่วงเวลาที่เลือก
-        </div>
-      )}
+        {!loading && !error && !hasReadings && (
+          <div className="well space-y-1 p-6 text-center">
+            <p className="text-sm text-ink-2">ยังไม่มีข้อมูลเซนเซอร์ในช่วงเวลาที่เลือก</p>
+            <p className="text-xs text-muted">
+              ฐานข้อมูลยังไม่มีค่าที่บันทึกไว้ในช่วงนี้ ลองเลือกช่วง "ทั้งรอบ" หรือรอบการปลูกอื่น
+            </p>
+          </div>
+        )}
 
-      {!loading && !error && chartData.length > 0 && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Primary Full-Width Chart: Temperature */}
-          <div className="lg:col-span-2">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-medium text-ink">อุณหภูมิอากาศเฉลี่ย (°C)</h3>
-              {stage && (
-                <span className="font-mono text-xs text-muted tabular-nums">
-                  ช่วงเหมาะสม: {stage.tempMinC} ถึง {stage.tempMaxC} °C
-                </span>
-              )}
-            </div>
-            <div className="h-60 w-full rounded-xl bg-paper p-3">
-              <ResponsiveContainer width="100%" height="100%">
+        {!loading && !error && hasReadings && (
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            <div className="lg:col-span-2">
+              <ChartFrame
+                tall
+                title="อุณหภูมิอากาศเฉลี่ย (°C)"
+                range={
+                  stage && (
+                    <>
+                      ช่วงเหมาะสม <span className="measured">{stage.tempMinC}</span> ถึง{' '}
+                      <span className="measured">{stage.tempMaxC}</span> °C
+                    </>
+                  )
+                }
+              >
                 <LineChart data={chartData}>
                   <CartesianGrid stroke="var(--color-rule)" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    minTickGap={36}
-                  />
-                  <YAxis
-                    domain={['auto', 'auto']}
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    width={40}
-                  />
+                  <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={36} stroke="var(--color-rule-2)" />
+                  <YAxis domain={['auto', 'auto']} tick={AXIS_TICK} width={40} stroke="var(--color-rule-2)" />
                   <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
                   {stage && (
-                    <ReferenceArea
-                      y1={stage.tempMinC}
-                      y2={stage.tempMaxC}
-                      fill="var(--color-ok-soft)"
-                      fillOpacity={0.75}
-                    />
+                    <ReferenceArea y1={stage.tempMinC} y2={stage.tempMaxC} fill="var(--color-ok)" fillOpacity={0.08} />
                   )}
-                  {noteBuckets.map((n) => (
-                    <ReferenceLine
-                      key={n.id}
-                      x={n.label}
-                      stroke="var(--color-warn)"
-                      strokeWidth={1.5}
-                    />
-                  ))}
-                  <Line
-                    type="monotone"
-                    dataKey="tAvg"
-                    name="อุณหภูมิ (°C)"
-                    stroke="var(--color-kmutt-orange)"
-                    strokeWidth={2.5}
-                    dot={false}
-                    connectNulls
-                  />
+                  {notesLayer}
+                  <Line type="monotone" dataKey="tAvg" name="อุณหภูมิ (°C)" stroke="var(--color-cool)" strokeWidth={2} dot={false} connectNulls />
                 </LineChart>
-              </ResponsiveContainer>
+              </ChartFrame>
             </div>
-          </div>
 
-          {/* Secondary Left: Relative Humidity */}
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-medium text-ink">ความชื้นสัมพัทธ์ (%RH)</h3>
-              {stage && (
-                <span className="font-mono text-xs text-muted tabular-nums">
-                  ช่วงเหมาะสม: {stage.rhMinPct} ถึง {stage.rhMaxPct}%
-                </span>
-              )}
-            </div>
-            <div className="h-56 w-full rounded-xl bg-paper p-3">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData}>
-                  <CartesianGrid stroke="var(--color-rule)" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    minTickGap={36}
-                  />
-                  <YAxis
-                    domain={[30, 100]}
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    width={40}
-                  />
-                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                  {stage && (
-                    <ReferenceArea
-                      y1={stage.rhMinPct}
-                      y2={stage.rhMaxPct}
-                      fill="var(--color-ok-soft)"
-                      fillOpacity={0.75}
-                    />
-                  )}
-                  <Line
-                    type="monotone"
-                    dataKey="hAvg"
-                    name="ความชื้น (%RH)"
-                    stroke="var(--color-water)"
-                    strokeWidth={2}
-                    dot={false}
-                    connectNulls
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
+            <ChartFrame
+              title="ความชื้นสัมพัทธ์ (%RH)"
+              range={
+                stage && (
+                  <>
+                    ช่วงเหมาะสม <span className="measured">{stage.rhMinPct}</span> ถึง{' '}
+                    <span className="measured">{stage.rhMaxPct}</span>%
+                  </>
+                )
+              }
+            >
+              <LineChart data={chartData}>
+                <CartesianGrid stroke="var(--color-rule)" vertical={false} />
+                <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={36} stroke="var(--color-rule-2)" />
+                <YAxis domain={[30, 100]} tick={AXIS_TICK} width={40} stroke="var(--color-rule-2)" />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                {stage && (
+                  <ReferenceArea y1={stage.rhMinPct} y2={stage.rhMaxPct} fill="var(--color-ok)" fillOpacity={0.08} />
+                )}
+                {notesLayer}
+                <Line type="monotone" dataKey="hAvg" name="ความชื้น (%RH)" stroke="var(--color-cool)" strokeWidth={2} dot={false} connectNulls />
+              </LineChart>
+            </ChartFrame>
 
-          {/* Secondary Right: VPD */}
-          <div className="min-w-0">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-sm font-medium text-ink">ค่า VPD (kPa)</h3>
-              <span className="font-mono text-xs text-muted tabular-nums">
-                เป้าหมาย: 0.4 ถึง 1.2 kPa
-              </span>
-            </div>
-            <div className="h-56 w-full rounded-xl bg-paper p-3">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={chartData}>
-                  <CartesianGrid stroke="var(--color-rule)" vertical={false} />
-                  <XAxis
-                    dataKey="label"
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    minTickGap={36}
-                  />
-                  <YAxis
-                    domain={[0, 'auto']}
-                    tick={{ fontSize: 11, fill: 'var(--color-muted)' }}
-                    width={40}
-                  />
-                  <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
-                  <Line
-                    type="monotone"
-                    dataKey="vpdAvg"
-                    name="VPD (kPa)"
-                    stroke="var(--color-ok)"
-                    strokeWidth={2}
-                    dot={false}
-                    connectNulls
-                  />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+            <ChartFrame
+              title="ค่า VPD (kPa)"
+              range={
+                <>
+                  เป้าหมาย <span className="measured">0.4</span> ถึง <span className="measured">1.2</span> kPa
+                </>
+              }
+            >
+              <LineChart data={chartData}>
+                <CartesianGrid stroke="var(--color-rule)" vertical={false} />
+                <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={36} stroke="var(--color-rule-2)" />
+                <YAxis domain={[0, 'auto']} tick={AXIS_TICK} width={40} stroke="var(--color-rule-2)" />
+                <Tooltip contentStyle={CHART_TOOLTIP_STYLE} />
+                <ReferenceArea y1={0.4} y2={1.2} fill="var(--color-ok)" fillOpacity={0.08} />
+                {notesLayer}
+                <Line type="monotone" dataKey="vpdAvg" name="VPD (kPa)" stroke="var(--color-cool)" strokeWidth={2} dot={false} connectNulls />
+              </LineChart>
+            </ChartFrame>
           </div>
-        </div>
-      )}
+        )}
+
+        {!loading && !error && hasReadings && noteBuckets.length > 0 && (
+          <p className="flex items-center gap-2 text-xs text-muted">
+            <svg width="14" height="12" aria-hidden="true">
+              <line x1="7" x2="7" y1="0" y2="12" stroke="var(--color-accent)" strokeWidth="1.5" />
+            </svg>
+            เส้นสีอำพัน: เวลาที่มีบันทึกการสังเกตการณ์
+          </p>
+        )}
+      </div>
     </section>
   );
 }

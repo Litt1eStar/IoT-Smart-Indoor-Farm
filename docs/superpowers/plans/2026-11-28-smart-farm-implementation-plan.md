@@ -24,7 +24,7 @@
   - [x] **[Software]** Complete Task 3 (Fastify backend: agronomic formulas, MQTT bridge, automation loop, batch lifecycle API, manual override with 30-min auto-revert, WebSocket broadcast, LINE Messaging API).
   - [x] **[Software]** Complete Task 4 (React Dashboard: Live Overview, Batch Stepper & Override Modal, 24h/Batch Charts with Event Markers, Batch History Comparison, System Health).
   - [x] **[Deploy]** Update DigitalOcean Droplet stack and start **Batch #4 (Live Physical Batch)** in the web UI.
-  - [ ] **[Software]** Task 4b dashboard redesign (Console theme): overview done, batch / history / health tabs next.
+  - [x] **[Software]** Task 4b dashboard redesign (Console theme): all 4 tabs, light/dark mode.
 - [ ] **Day 3 — Mon 30 Nov: Lab Migration to Raspberry Pi 5 (Task 5)**
   - [ ] **[Physical]** Blackout Day 2 — seedlings pushing against top tray.
   - [ ] **[Lab Ops]** Install Tailscale on Raspberry Pi 5 (`sudo tailscale up --ssh`) and record permanent Tailscale IP (`100.x.y.z`).
@@ -373,13 +373,15 @@ IoT-Final/
   - Header shows the time of the last real reading instead of a fixed "สด 2 วินาที"; light/dark toggle saved in `localStorage` (`farm-mode`), dark by default.
   Verify: `cd frontend && npx tsc -b && npm run build`; Hallmark `sloplint --scope app --kept` 0 FAIL with links 1/1, fields 9/9, handlers kept; Playwright: theme toggle persists, relay switches POST `{fan1:true}` / `{light:true}` (intercepted), pump switches disabled with an empty tank, renders checked at 1280×720, 1440×900 and 1920×1080 in both modes.
 
-- [ ] **Step 2: Batch tab (`?tab=batch`)** — `BatchStepper.tsx` and `TelemetryCharts.tsx` in the Console system; Recharts restyled with tokens; empty state when the batch has no readings yet.
+- [x] **Step 2: Batch tab (`?tab=batch`)** — `BatchStepper.tsx` and `TelemetryCharts.tsx` in the Console system; Recharts restyled with tokens (readings in cool, observation notes as amber markers on all three charts, VPD target band drawn); empty state when every bucket is null.
+  Verify: Playwright with all non-GET `/api/**` intercepted: add note → `POST /api/batches/7/notes`, confirm → `POST /api/batches/7/confirm-stage`, cancel → `POST /api/batches/7/cancel`; range and batch selectors fetch `?range=24h|batch&batchId=…`; batch #3 seed data renders all three charts.
 
-- [ ] **Step 3: History and health tabs** — `BatchComparison.tsx` and `SystemHealth.tsx` in the Console system.
+- [x] **Step 3: History and health tabs** — `BatchComparison.tsx` and `SystemHealth.tsx` in the Console system (stat rows in the measuring face, yield bars in cool over the 3.5–4.5x band, Dual-DHT bars turn red past the alert ceiling).
 
-- [ ] **Step 4: Fix the yield-ratio chart that renders no bars** (separate commit, diagnosed before fixing).
+- [x] **Step 4: Yield-ratio chart "renders no bars"** — investigated, not a bug: the DOM holds 3 bars with correct heights and they are visible 200 ms after load; the earlier empty screenshot was taken before the data arrived. No code change.
+  Found instead (backend, not changed here): the local TimescaleDB's newest `sensor_telemetry` row is 21 Nov (seed data) although the live overview showed readings on 28 Nov, so live telemetry is not being persisted on this stack; check the 60 s persistence path on the Droplet.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
   ```bash
   git add frontend/ docs/
   git commit -m "feat(frontend): redesign dashboard as Console lab-instrument theme"

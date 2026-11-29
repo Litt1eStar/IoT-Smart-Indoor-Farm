@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Check, Clock, FileText, Scissors, Sparkles, XCircle } from 'lucide-react';
 import { api } from '../api';
 import type { BatchNote, BatchStageLog, OverviewResponse } from '../types';
 
@@ -14,10 +13,14 @@ interface TimelineEvent {
   id: string;
   at: string;
   badge: string;
-  badgeCls: string;
+  /** who wrote the entry: a person (amber) or the system (cool) */
+  who: 'person' | 'instrument';
   title: string;
   subtitle: string | null;
 }
+
+const fmtShort = (iso: string) =>
+  new Date(iso).toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
 
 export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Props) {
   const batch = overview.activeBatch;
@@ -31,7 +34,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
 
   if (!batch) {
     return (
-      <section className="surface-elevated rounded-2xl p-6 text-center text-sm text-muted">
+      <section className="panel p-6 text-center text-sm text-muted">
         ยังไม่มีรอบการปลูกที่กำลังทำงาน: สามารถเริ่มรอบใหม่ได้ในแท็บ "ภาพรวมและไทม์ไลน์"
       </section>
     );
@@ -136,13 +139,15 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
   );
   const stagePct = targetHours > 0 ? Math.min(100, Math.round((elapsedHours / targetHours) * 100)) : 100;
 
-  // Merge stageLogs + notes into a single chronological status stream
+  const overdue = targetHours > 0 && elapsedHours > targetHours;
+
+  // Merge stageLogs + notes into a single chronological record
   const feedItems: TimelineEvent[] = [
     ...stageLogs.map((l) => ({
       id: `log-${l.id}`,
       at: l.occurred_at,
       badge: l.actor === 'user' ? 'ผู้ใช้' : 'ระบบ',
-      badgeCls: l.actor === 'user' ? 'bg-accent-soft text-accent' : 'bg-ok-soft text-ok',
+      who: (l.actor === 'user' ? 'person' : 'instrument') as TimelineEvent['who'],
       title: `ขั้นตอนที่ ${l.stage_order}: ${l.action}`,
       subtitle: l.details,
     })),
@@ -150,182 +155,188 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
       id: `note-${n.id}`,
       at: n.created_at,
       badge: n.category === 'water_refill' ? 'เติมน้ำ' : 'บันทึก',
-      badgeCls:
-        n.category === 'water_refill'
-          ? 'bg-water-soft text-water'
-          : 'bg-yellow-soft text-ink',
+      who: 'person' as const,
       title: n.note,
       subtitle: null,
     })),
   ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left 7 Cols: Connected Vertical 6-Stage Status Timeline */}
-      <section className="surface-elevated space-y-5 rounded-2xl p-5 sm:p-6 lg:col-span-7">
-        <div className="flex flex-col gap-3 border-b border-rule pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-display text-lg font-bold text-ink">
-              ไทม์ไลน์ขั้นตอนรอบที่ #{batch.batchNumber} (เมล็ดแห้ง {batch.seedWeightG} กรัม)
+    <div className="grid grid-cols-1 gap-8 xl:grid-cols-12">
+      {/* The stages and what to do now */}
+      <section aria-labelledby="stepper-head" className="panel min-w-0 xl:col-span-7">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b border-rule px-5 py-5 sm:px-6">
+          <div className="space-y-1.5">
+            <h2 id="stepper-head" className="text-2xl text-ink">
+              ขั้นตอนรอบที่ <span className="measured">#{batch.batchNumber}</span>
             </h2>
-            <p className="mt-1 text-xs text-muted tabular-nums">
-              รดน้ำล่าสุด:{' '}
-              {overview.todayStats.lastWateredAt
-                ? new Date(overview.todayStats.lastWateredAt).toLocaleString('th-TH', {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  })
-                : 'ยังไม่มีการรดน้ำในรอบนี้'}
-              {lightTarget > 0
-                ? ` | แสง: ${lightTarget} ชม./วัน (เริ่ม ${String(lightStartHour).padStart(2, '0')}:00 น.)`
-                : ' | ระยะบ่มมืด'}
+            <p className="text-sm text-muted">
+              เมล็ดแห้ง <span className="measured text-ink-2">{batch.seedWeightG}</span> กรัม
+              <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+              รดน้ำล่าสุด{' '}
+              <span className="text-ink-2">
+                {overview.todayStats.lastWateredAt
+                  ? fmtShort(overview.todayStats.lastWateredAt)
+                  : 'ยังไม่มีการรดน้ำในรอบนี้'}
+              </span>
+              <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+              {lightTarget > 0 ? (
+                <>
+                  แสง <span className="measured text-ink-2">{lightTarget}</span> ชม./วัน เริ่ม{' '}
+                  <span className="measured text-ink-2">{String(lightStartHour).padStart(2, '0')}:00</span> น.
+                </>
+              ) : (
+                'ระยะบ่มมืด'
+              )}
             </p>
           </div>
 
           <button
             type="button"
             onClick={() => setShowCancel(!showCancel)}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-pill bg-danger-soft px-3.5 text-xs font-medium text-danger transition-colors hover:opacity-85"
+            aria-expanded={showCancel}
+            className="btn btn-sm shrink-0 text-bad"
           >
-            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
             ยกเลิกรอบ (กรณีเสียหาย/ขึ้นรา)
           </button>
         </div>
 
         {errMsg && (
-          <p className="rounded-2xl bg-danger-soft px-4 py-2.5 text-sm text-danger">
+          <p role="alert" className="border-b border-rule bg-bad-soft px-6 py-3 text-sm text-bad">
             {errMsg}
           </p>
         )}
 
         {showCancel && (
-          <form onSubmit={handleCancel} className="space-y-3 rounded-2xl bg-danger-soft p-4">
-            <p className="text-sm font-bold text-danger">
-              ยืนยันการยกเลิกรอบการปลูก #{batch.batchNumber}
+          <form onSubmit={handleCancel} className="space-y-3 border-b border-rule bg-bad-soft px-6 py-4">
+            <p className="text-sm font-medium text-bad">
+              ยืนยันการยกเลิกรอบการปลูก <span className="measured">#{batch.batchNumber}</span>
             </p>
-            <input
-              type="text"
-              name="cancelReason"
-              required
-              placeholder="ระบุสาเหตุ เช่น พบเชื้อรากลางถาด…"
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              className="h-10 w-full rounded-pill bg-paper-2 px-4 text-sm text-ink"
-            />
+            <label className="block">
+              <span className="visually-hidden">สาเหตุที่ยกเลิกรอบ</span>
+              <input
+                type="text"
+                name="cancelReason"
+                required
+                placeholder="ระบุสาเหตุ เช่น พบเชื้อรากลางถาด…"
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                className="h-10 w-full rounded-pill px-3 text-sm"
+              />
+            </label>
             <div className="flex flex-wrap gap-2">
               <button
                 type="submit"
                 disabled={busy}
-                className="h-9 whitespace-nowrap rounded-pill bg-danger px-4 text-xs font-medium text-accent-ink"
+                className="btn btn-sm border-bad bg-bad text-paper-3 hover:!bg-bad"
               >
                 ยืนยันยกเลิกรอบ
               </button>
-              <button
-                type="button"
-                onClick={() => setShowCancel(false)}
-                className="h-9 whitespace-nowrap rounded-pill bg-paper-2 px-4 text-xs font-medium text-ink"
-              >
+              <button type="button" onClick={() => setShowCancel(false)} className="btn btn-sm">
                 ปิด
               </button>
             </div>
           </form>
         )}
 
-        {/* Vertical Spine Stepper */}
-        <ol className="relative space-y-4">
-          {batch.allStages.map((s, idx) => {
+        <ol className="relative px-3 py-4 sm:px-4">
+          <span
+            className="absolute bottom-10 top-10 w-px bg-rule-2 left-[calc(0.75rem+1.25rem)] sm:left-[calc(1rem+1.25rem)]"
+            aria-hidden="true"
+          />
+          {batch.allStages.map((s) => {
             const done = s.stageOrder < batch.currentStageOrder;
             const active = s.stageOrder === batch.currentStageOrder;
-            const isLastItem = idx === batch.allStages.length - 1;
             const completedLog = stageLogs.find(
               (l) => l.stage_order === s.stageOrder && l.action === 'stage_confirmed'
             );
 
             return (
-              <li key={s.stageOrder} className="relative flex gap-4">
-                {/* Vertical Spine Connector */}
-                {!isLastItem && (
-                  <span
-                    aria-hidden="true"
-                    className={`absolute left-4 top-9 -bottom-4 w-0.5 ${
-                      done ? 'bg-kmutt-orange' : 'bg-rule'
-                    }`}
-                  />
-                )}
-
-                {/* Node */}
+              <li key={s.stageOrder} className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-3 py-2">
                 <span
-                  className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-pill font-mono text-xs font-bold tabular-nums ${
-                    done
-                      ? 'bg-kmutt-orange text-accent-ink'
-                      : active
-                      ? 'bg-kmutt-yellow text-ink ring-4 ring-accent-soft'
-                      : 'bg-paper-3 text-muted'
+                  className={`measured relative z-[1] mx-auto mt-2 flex h-8 w-8 items-center justify-center rounded-pill border text-sm ${
+                    active
+                      ? 'border-accent bg-accent text-accent-ink'
+                      : done
+                      ? 'border-rule-2 bg-paper-3 text-ok'
+                      : 'border-rule-2 bg-paper-2 text-muted'
                   }`}
                 >
-                  {done ? <Check className="h-4 w-4" aria-hidden="true" /> : s.stageOrder}
+                  {done ? (
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-label="เสร็จแล้ว">
+                      <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  ) : (
+                    s.stageOrder
+                  )}
                 </span>
 
-                {/* Stage Content */}
-                <div
-                  className={`min-w-0 flex-1 rounded-xl p-4 ${
-                    active ? 'bg-yellow-soft' : done ? 'bg-paper-3' : 'bg-paper'
-                  }`}
-                >
+                <div className={`min-w-0 rounded-pill px-3 py-2.5 ${active ? 'bg-paper' : ''}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-ink">
-                      {s.stageOrder}. {s.nameTh}
+                    <span className={`text-base ${active ? 'font-medium text-ink' : done ? 'text-ink-2' : 'text-muted'}`}>
+                      {s.nameTh}
                     </span>
                     <span
-                      className={`rounded-pill px-2.5 py-0.5 text-xs font-medium ${
+                      className={`chip ${
                         active
-                          ? 'bg-accent text-accent-ink'
+                          ? overdue
+                            ? 'chip-bad'
+                            : 'chip-person'
                           : done
-                          ? 'bg-ok-soft text-ok'
-                          : 'bg-paper-2 text-muted'
+                          ? 'chip-ok'
+                          : s.stageType === 'human'
+                          ? 'chip-person'
+                          : 'chip-instrument'
                       }`}
                     >
                       {done
                         ? 'เสร็จแล้ว'
                         : active
-                        ? 'กำลังดำเนินการ'
+                        ? overdue
+                          ? 'เลยเวลาแล้ว'
+                          : 'กำลังดำเนินการ'
                         : s.stageType === 'human'
                         ? 'งานผู้ใช้'
                         : 'อัตโนมัติ'}
                     </span>
                   </div>
 
-                  <p className="mt-1 text-xs text-muted tabular-nums">
-                    อุณหภูมิ {s.tempMinC} ถึง {s.tempMaxC}°C | ความชื้น {s.rhMinPct} ถึง{' '}
-                    {s.rhMaxPct}% | แสง {s.lightHoursPerDay} ชม.
-                    {completedLog &&
-                      ` | ยืนยันเมื่อ ${new Date(completedLog.occurred_at).toLocaleString('th-TH', {
-                        dateStyle: 'short',
-                        timeStyle: 'short',
-                      })}`}
+                  <p className="mt-1 text-xs text-muted">
+                    อุณหภูมิ <span className="measured">{s.tempMinC}</span> ถึง{' '}
+                    <span className="measured">{s.tempMaxC}</span>°C
+                    <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+                    ความชื้น <span className="measured">{s.rhMinPct}</span> ถึง{' '}
+                    <span className="measured">{s.rhMaxPct}</span>%
+                    <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+                    แสง <span className="measured">{s.lightHoursPerDay}</span> ชม.
+                    {completedLog && (
+                      <>
+                        <span className="mx-2 text-rule-2" aria-hidden="true">|</span>
+                        ยืนยันเมื่อ <span className="text-ink-2">{fmtShort(completedLog.occurred_at)}</span>
+                      </>
+                    )}
                   </p>
 
-                  {/* Expanded Active Controls Inline on the Spine */}
                   {active && curStage && (
-                    <div className="mt-4 space-y-3 border-t border-rule pt-3">
+                    <div className="mt-4 space-y-4 border-t border-rule pt-4">
                       {curStage.instructions_th && (
                         <p className="text-sm text-ink-2">{curStage.instructions_th}</p>
                       )}
 
                       {targetHours > 0 && (
-                        <div className="space-y-2 py-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="inline-flex items-center gap-1 text-muted">
-                              <Sparkles className="h-3.5 w-3.5 text-kmutt-orange" aria-hidden="true" />
-                              เวลาสะสมในขั้นตอนนี้
-                            </span>
-                            <span className="font-mono font-bold text-ink tabular-nums">
-                              {elapsedHours.toFixed(1)} / {targetHours} ชม. ({stagePct}%)
+                        <div className="space-y-2">
+                          <div className="flex items-baseline justify-between text-xs">
+                            <span className="text-muted">เวลาสะสมในขั้นตอนนี้</span>
+                            <span className="text-ink">
+                              <span className="measured">
+                                {elapsedHours.toFixed(1)} / {targetHours}
+                              </span>{' '}
+                              ชม. (<span className="measured">{stagePct}%</span>)
                             </span>
                           </div>
-                          <div className="h-2 w-full overflow-hidden rounded-pill bg-paper-2">
+                          <div className="h-1.5 w-full overflow-hidden rounded-pill bg-paper-3">
                             <div
-                              className="scale-bar-fill h-full w-full rounded-pill bg-kmutt-orange"
+                              className={`scale-bar-fill h-full w-full ${overdue ? 'bg-bad' : 'bg-accent'}`}
                               style={{ transform: `scaleX(${stagePct / 100})` }}
                             />
                           </div>
@@ -341,9 +352,8 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                             type="button"
                             disabled={busy}
                             onClick={handleConfirm}
-                            className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-pill bg-accent px-5 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
+                            className="btn btn-primary shrink-0"
                           >
-                            <Check className="h-4 w-4" aria-hidden="true" />
                             ยืนยันทำขั้นตอนนี้เสร็จแล้ว
                           </button>
                         </div>
@@ -351,17 +361,16 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
 
                       {curStage.stageType === 'auto' && (
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="flex items-center gap-1.5 text-xs text-ink tabular-nums">
-                            <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                            ควบคุมอัตโนมัติ (กำหนด {curStage.durationHours + batch.stageExtendedHours}{' '}
-                            ชม.)
+                          <span className="text-xs text-ink-2">
+                            ควบคุมอัตโนมัติ (กำหนด{' '}
+                            <span className="measured">{curStage.durationHours + batch.stageExtendedHours}</span> ชม.)
                           </span>
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
                               disabled={busy}
                               onClick={() => handleExtend(12, false)}
-                              className="h-9 whitespace-nowrap rounded-pill bg-paper-2 px-3.5 text-xs font-medium text-ink transition-colors hover:bg-paper"
+                              className="btn btn-sm"
                             >
                               ขยายเวลา +12 ชม.
                             </button>
@@ -369,7 +378,7 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                               type="button"
                               disabled={busy}
                               onClick={() => handleExtend(0, true)}
-                              className="h-9 whitespace-nowrap rounded-pill bg-accent px-3.5 text-xs font-medium text-accent-ink transition-colors hover:opacity-90"
+                              className="btn btn-sm btn-on-person"
                             >
                               พร้อมเก็บเกี่ยวก่อนกำหนด
                             </button>
@@ -379,18 +388,16 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
 
                       {isLastStage && (
                         <form onSubmit={handleHarvest} className="space-y-3">
-                          <p className="flex items-center gap-1.5 text-sm font-bold text-ink">
-                            <Scissors className="h-4 w-4 text-accent" aria-hidden="true" />
+                          <p className="text-sm font-medium text-ink">
                             บันทึกน้ำหนักผลผลิตสดเพื่อปิดรอบการปลูก
                           </p>
                           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                            <label className="block text-xs">
-                              <span className="mb-1 block text-muted">
-                                น้ำหนักผลผลิตสด (กิโลกรัม)
-                              </span>
+                            <label className="block">
+                              <span className="label mb-1.5 block">น้ำหนักผลผลิตสด (กิโลกรัม)</span>
                               <input
                                 type="number"
                                 name="yieldKg"
+                                inputMode="decimal"
                                 required
                                 min={0.01}
                                 max={10}
@@ -398,34 +405,33 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
                                 placeholder="เช่น 0.560"
                                 value={yieldKg}
                                 onChange={(e) => setYieldKg(e.target.value)}
-                                className="h-10 w-full rounded-pill bg-paper-2 px-3.5 font-mono text-sm text-ink tabular-nums"
+                                className="measured h-10 w-full rounded-pill px-3 text-sm"
                               />
                             </label>
-                            <label className="block text-xs sm:col-span-2">
-                              <span className="mb-1 block text-muted">
-                                บันทึกเพิ่มเติมหลังเก็บเกี่ยว (ไม่บังคับ)
-                              </span>
+                            <label className="block sm:col-span-2">
+                              <span className="label mb-1.5 block">บันทึกเพิ่มเติมหลังเก็บเกี่ยว (ไม่บังคับ)</span>
                               <input
                                 type="text"
                                 name="harvestNotes"
                                 placeholder="เช่น ต้นกรอบ เปลือกหลุดดี…"
                                 value={harvestNotes}
                                 onChange={(e) => setHarvestNotes(e.target.value)}
-                                className="h-10 w-full rounded-pill bg-paper-2 px-3.5 text-sm text-ink"
+                                className="h-10 w-full rounded-pill px-3 text-sm"
                               />
                             </label>
                           </div>
                           <div className="flex flex-wrap items-center justify-between gap-3">
-                            <span className="text-xs text-ink-2 tabular-nums">
-                              {previewRatio
-                                ? `อัตราส่วนผลผลิต: ${previewRatio} เท่า (มาตรฐาน 3.5 ถึง 4.5 เท่า)`
-                                : 'กรอกน้ำหนักเพื่อดูอัตราส่วนผลผลิต (Yield Ratio)'}
+                            <span className="text-xs text-ink-2">
+                              {previewRatio ? (
+                                <>
+                                  อัตราส่วนผลผลิต <span className="measured text-ink">{previewRatio}</span> เท่า
+                                  (มาตรฐาน 3.5 ถึง 4.5 เท่า)
+                                </>
+                              ) : (
+                                'กรอกน้ำหนักเพื่อดูอัตราส่วนผลผลิต (Yield Ratio)'
+                              )}
                             </span>
-                            <button
-                              type="submit"
-                              disabled={busy}
-                              className="h-10 whitespace-nowrap rounded-pill bg-accent px-5 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
-                            >
+                            <button type="submit" disabled={busy} className="btn btn-primary">
                               บันทึกผลผลิตและปิดรอบ
                             </button>
                           </div>
@@ -440,61 +446,52 @@ export function BatchStepper({ overview, notes, stageLogs = [], onRefresh }: Pro
         </ol>
       </section>
 
-      {/* Right 5 Cols: Live Chronological Status & Observation Stream */}
-      <section className="surface-elevated flex flex-col gap-4 rounded-2xl p-5 sm:p-6 lg:col-span-5">
-        <div>
-          <h3 className="flex items-center gap-2 font-display text-base font-bold text-ink">
-            <FileText className="h-4 w-4 text-kmutt-orange" aria-hidden="true" />
-            ไทม์ไลน์เหตุการณ์และบันทึกการสังเกตการณ์
-          </h3>
-          <p className="mt-1 text-xs text-muted">
+      {/* The record: stage changes, refills and notes, newest first */}
+      <section aria-labelledby="record-head" className="panel flex min-w-0 flex-col xl:col-span-5">
+        <div className="space-y-1 border-b border-rule px-5 py-5">
+          <h2 id="record-head" className="text-lg text-ink">
+            บันทึกเหตุการณ์และการสังเกตการณ์
+          </h2>
+          <p className="text-xs text-muted">
             รวมประวัติการเปลี่ยนระยะ เติมน้ำ และบันทึกของคุณ (แสดงบนกราฟย้อนหลัง)
           </p>
         </div>
 
-        <form onSubmit={handleAddNote} className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="text"
-            name="noteText"
-            placeholder="จดบันทึก เช่น วันที่ 3 เปิดถาดครอบ ต้นสูง 4 ซม.…"
-            value={noteText}
-            onChange={(e) => setNoteText(e.target.value)}
-            className="h-10 flex-1 rounded-pill bg-paper px-4 text-sm text-ink"
-          />
-          <button
-            type="submit"
-            disabled={busy || !noteText.trim()}
-            className="h-10 shrink-0 whitespace-nowrap rounded-pill bg-accent px-4 text-sm font-medium text-accent-ink transition-colors hover:opacity-90"
-          >
+        <form onSubmit={handleAddNote} className="flex flex-col gap-2 border-b border-rule px-5 py-4 sm:flex-row">
+          <label className="flex-1">
+            <span className="visually-hidden">บันทึกการสังเกตการณ์</span>
+            <input
+              type="text"
+              name="noteText"
+              placeholder="จดบันทึก เช่น วันที่ 3 เปิดถาดครอบ ต้นสูง 4 ซม.…"
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+              className="h-10 w-full rounded-pill px-3 text-sm"
+            />
+          </label>
+          <button type="submit" disabled={busy || !noteText.trim()} className="btn shrink-0">
             เพิ่มบันทึก
           </button>
         </form>
 
         {feedItems.length === 0 ? (
-          <div className="rounded-2xl bg-paper-3 p-5 text-center text-sm text-muted">
-            ยังไม่มีบันทึกเหตุการณ์ในรอบนี้
-          </div>
+          <p className="px-5 py-6 text-sm text-muted">ยังไม่มีบันทึกเหตุการณ์ในรอบนี้</p>
         ) : (
-          <ol className="relative space-y-4 border-l-2 border-rule pl-4">
+          <ol className="relative mx-5 my-4 border-l border-rule-2">
             {feedItems.map((item) => (
-              <li key={item.id} className="relative">
+              <li key={item.id} className="relative space-y-1 py-3 pl-5">
                 <span
                   aria-hidden="true"
-                  className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-pill bg-kmutt-orange"
+                  className={`absolute -left-px top-4 h-4 w-0.5 ${item.who === 'person' ? 'bg-accent' : 'bg-cool'}`}
                 />
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={`rounded-pill px-2 py-0.5 text-xs font-medium ${item.badgeCls}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`chip ${item.who === 'person' ? 'chip-person' : 'chip-instrument'}`}>
                     {item.badge}
                   </span>
-                  <span className="font-mono text-xs text-muted tabular-nums">
-                    {new Date(item.at).toLocaleString('th-TH', {
-                      dateStyle: 'short',
-                      timeStyle: 'short',
-                    })}
-                  </span>
+                  <span className="measured text-xs text-muted">{fmtShort(item.at)}</span>
                 </div>
-                <p className="mt-1 text-sm text-ink">{item.title}</p>
-                {item.subtitle && <p className="mt-0.5 text-xs text-muted">{item.subtitle}</p>}
+                <p className="text-sm text-ink">{item.title}</p>
+                {item.subtitle && <p className="text-xs text-muted">{item.subtitle}</p>}
               </li>
             ))}
           </ol>
