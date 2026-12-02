@@ -449,3 +449,35 @@ IoT-Final/
   git add scripts/migrate-droplet-to-pi.sh docs/smart-farm-summary.md
   git commit -m "chore(ops): add Droplet-to-Pi migration script and link implementation plan in summary"
   ```
+
+---
+
+### Task 6: Central Log Stack — Grafana Cloud (Loki) via Docker Loki Logging Driver
+
+The Droplet has only 458 MiB of RAM (≈180 MiB available, swap in use), so Loki and Grafana are **not** self-hosted. Container stdout is shipped by the Docker `loki` logging plugin (it runs inside `dockerd`, so there is no extra container) to the Grafana Cloud free tier (Loki + Grafana, 14-day retention).
+
+**Files:**
+- Create: `docker-compose.logging.yml` (opt-in override that applies the `loki` driver to the 4 smartfarm services only)
+- Create: `docs/logging.md` (setup, run, query and rollback guide)
+- Modify: `.env.example` (`LOKI_URL`)
+
+**Interfaces:**
+- Consumes: stdout/stderr of `mosquitto`, `timescaledb`, `backend` (Fastify/Pino JSON) and `frontend` (Nginx access logs).
+- Produces: log streams labelled `project=smartfarm`, plus automatic `compose_project`, `compose_service`, `host`, `filename`, `source` in Grafana Cloud Loki.
+
+- [x] **Step 1: Write `docker-compose.logging.yml`, `.env.example` keys and `docs/logging.md`**
+  The driver runs in `mode: non-blocking` with a 4 MB buffer, so the stack never stalls when Grafana Cloud is unreachable. Docker dual logging keeps `docker compose logs` working locally.
+
+- [x] **Step 2: Validate the merged Compose config locally**
+  Run: `docker compose -f docker-compose.yml -f docker-compose.logging.yml config`
+  Expected: exit code 0, and every one of the 4 services shows `logging.driver: loki` with the resolved `loki-url`.
+
+- [x] **Step 3: Deploy on the Droplet and verify end-to-end**
+  Run: `docker plugin install grafana/loki-docker-driver:3.3.2-amd64 --alias loki --grant-all-permissions`, then `docker compose -f docker-compose.yml -f docker-compose.logging.yml up -d`.
+  Expected: all 4 containers are healthy, `/api/health` returns 200 (Droplet: port 8080), `{project="smartfarm"}` in Grafana Explore shows lines from all 4 containers, `docker compose logs backend` still works, and `free -h` shows no meaningful RAM increase.
+
+- [x] **Step 4: Commit**
+  ```bash
+  git add docker-compose.logging.yml docs/logging.md .env.example docs/superpowers/plans/2026-11-28-smart-farm-implementation-plan.md
+  git commit -m "feat(ops): ship container logs to Grafana Cloud Loki via Docker logging driver"
+  ```

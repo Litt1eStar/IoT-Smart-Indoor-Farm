@@ -1,0 +1,40 @@
+# =============================================================================
+# Central logging override — ships the 4 smartfarm containers' stdout/stderr to
+# Grafana Cloud Loki through the Docker `loki` logging plugin (no extra container).
+#
+# Prerequisite (once per host):
+#   docker plugin install grafana/loki-docker-driver:3.3.2-amd64 --alias loki --grant-all-permissions
+#
+# Run:
+#   docker compose -f docker-compose.yml -f docker-compose.logging.yml up -d
+# Rollback (back to local json-file logs):
+#   docker compose -f docker-compose.yml up -d
+#
+# See docs/logging.md
+# =============================================================================
+
+x-loki-logging: &loki-logging
+  driver: loki
+  options:
+    loki-url: "${LOKI_URL:?LOKI_URL must be set in .env (see docs/logging.md)}"
+    # The driver also adds compose_project, compose_service, host, filename and source labels.
+    loki-external-labels: "project=smartfarm"
+    loki-retries: "2"
+    loki-batch-size: "102400"
+    loki-timeout: "5s"
+    # Never block the app if Grafana Cloud is unreachable; drop logs instead.
+    mode: non-blocking
+    max-buffer-size: "4m"
+    # Local copy so `docker compose logs` keeps working (dual logging).
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  mosquitto:
+    logging: *loki-logging
+  timescaledb:
+    logging: *loki-logging
+  backend:
+    logging: *loki-logging
+  frontend:
+    logging: *loki-logging
